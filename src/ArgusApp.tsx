@@ -42,6 +42,7 @@ import { ArgusAnalysisResponse, RussianDatabaseMatch, ArgusPersonRecord } from '
 import { ImageHudViewer } from './components/ImageHudViewer';
 import { VideoAnalysisPanel } from './components/VideoAnalysisPanel';
 import { SharedDatabaseAdmin } from './components/SharedDatabaseAdmin';
+import { WinterSeason } from './components/WinterSeason';
 
 export interface ImageMetaData {
   name: string;
@@ -625,9 +626,9 @@ export default function App() {
   );
 
   return (
-    <div className="min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
+    <div className="argus-winter min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
       {/* Top Cyber Cyan Accent Line */}
-      <div className="h-1 w-full bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-600 shadow-[0_0_12px_rgba(6,182,212,0.6)]" />
+      <div className="argus-winter-accent" />
 
       {/* Header in the style of the new cyber safe-city banner */}
       <header className="border-b border-cyan-500/25 bg-[#030914]/90 backdrop-blur-md sticky top-0 z-30 shadow-[0_8px_32px_rgba(0,0,0,0.7)]">
@@ -693,6 +694,7 @@ export default function App() {
 
       {/* Main Container */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center">
+        {!currentImage && !currentVideoUrl && !webcamActive && <WinterSeason />}
         {/* Success Alert */}
         {registrationSuccessMsg && (
           <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-400/40 text-emerald-200 text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/30">
