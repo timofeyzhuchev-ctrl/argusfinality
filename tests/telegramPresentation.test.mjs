@@ -87,7 +87,6 @@ test('photo report returns approximate age and observations, never identity or l
   assert.match(html, /13–17 лет/);
   assert.match(html, /82%/);
   assert.match(html, /Признаков курения или вейпинга на снимке не выявлено/);
-  assert.match(html, /Сверка по базе доступна администратору/);
   assert.doesNotMatch(html, /PRIVATE|Нарушений.*не зафиксировано/);
 });
 
@@ -98,15 +97,18 @@ test('database source is shown only with a candidate and stored record fields ar
   } });
   assert.match(html, /Данные взяты из базы данных «Аргус»/);
   assert.match(html, /&lt;Тест&gt;/);
+  assert.match(html, /Дата рождения: 2000-01-01/);
   assert.match(html, /Сверьте фотографии вручную/);
 });
 
 test('stored file result is visible even when visual analysis did not detect a person', () => {
   const html = photoReport({ ...observation, personDetected: false }, {
-    status: 'exact_file', record: { id: 'abc12345', fullName: 'Тестовая запись', birthDate: '2000-01-01', schoolOrOrg: '', vkUrl: '' },
+    status: 'exact_file', record: { id: 'abc12345', fullName: 'Тестовая запись', birthDate: '2000-01-01', schoolOrOrg: 'Организация', vkUrl: 'https://vk.com/example' },
   });
   assert.match(html, /Этот же файл сохранён в одобренной записи/);
   assert.match(html, /Данные взяты из базы данных «Аргус»/);
+  assert.match(html, /Тестовая запись\nДата рождения: 2000-01-01/);
+  assert.doesNotMatch(html, /#abc12345|Организация|vk\.com/);
   assert.match(photoReport(observation, { status: 'pending_photo' }), /ожидает проверки/);
 });
 
