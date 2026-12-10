@@ -320,7 +320,8 @@ async function callOpenAiCompatibleProxy(
   providerInfo: { provider: string; apiKey: string; baseUrl: string; model: string },
   prompt: string,
   base64Image: string,
-  mimeType: string
+  mimeType: string,
+  signal: AbortSignal
 ): Promise<ArgusAnalysisResponse | null> {
   let fallbackModels: string[] = [];
   if (providerInfo.provider === 'openrouter') {
@@ -356,9 +357,11 @@ async function callOpenAiCompatibleProxy(
   const systemPrompt = `${prompt}\n\nВАЖНО: Ответ должен быть СТРОГО в формате валидного JSON объекта без вступительных слов и комментариев.`;
 
   for (const model of modelsToTry) {
+    signal.throwIfAborted();
     try {
       const endpoint = `${providerInfo.baseUrl}/chat/completions`;
       const response = await fetch(endpoint, {
+        signal,
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -436,6 +439,7 @@ async function processArgusImageInternal(
     if (options?.requireRealAnalysis) throw new Error('Сервис нейросети не настроен');
     return generateFallbackAnalysis(base64Data);
   }
+  const signal = AbortSignal.timeout(60_000);
 
   // Handle preset SVG test cases directly for instant accuracy
   if (base64Data.startsWith('data:image/svg+xml')) {
@@ -451,7 +455,7 @@ async function processArgusImageInternal(
     cleanBase64 = base64Data.slice(base64MarkerIdx + 8);
   }
 
-  const currentYear = 2026;
+  const currentYear = new Date().getFullYear();
   const candidatePrompt = registeredCandidates && registeredCandidates.length > 0
     ? `\n\nЗАРЕГИСТРИРОВАННЫЕ КАНДИДАТЫ В БАЗЕ ДАННЫХ «АРГУС»:
 ${registeredCandidates.map((c: any, i: number) => `${i + 1}. [ID: ${c.id}] ${c.fullName}, ${c.age} лет (д.р. ${c.birthDate})${c.schoolOrOrg ? `, организация: ${c.schoolOrOrg}` : ''}`).join('\n')}
@@ -528,11 +532,12 @@ ${registeredCandidates.map((c: any, i: number) => `${i + 1}. [ID: ${c.id}] ${c.f
 
   // If using Oxion, Apinex, OpenRouter, Groq, or OpenAI-compatible proxy, call via HTTP proxy
   if (providerInfo.provider !== 'gemini' && providerInfo.apiKey) {
-    parsed = await callOpenAiCompatibleProxy(providerInfo, prompt, cleanBase64, normalizedMime);
+    parsed = await callOpenAiCompatibleProxy(providerInfo, prompt, cleanBase64, normalizedMime, signal);
   } else {
     const ai = getAiClient();
     if (ai) {
       for (let i = 0; i < CANDIDATE_MODELS.length; i++) {
+        signal.throwIfAborted();
         const modelName = CANDIDATE_MODELS[i];
         try {
           const response = await ai.models.generateContent({
@@ -557,6 +562,7 @@ ${registeredCandidates.map((c: any, i: number) => `${i + 1}. [ID: ${c.id}] ${c.f
               },
             ],
             config: {
+              abortSignal: signal,
               responseMimeType: 'application/json',
               responseSchema: {
                 type: Type.OBJECT,
@@ -845,6 +851,7 @@ ${registeredCandidates.map((c: any, i: number) => `${i + 1}. [ID: ${c.id}] ${c.f
     return parsed;
   }
 
+  signal.throwIfAborted();
   // Fallback only if all models fail
   if (options?.requireRealAnalysis) throw new Error('Не удалось получить результат от нейросети');
   return generateFallbackAnalysis(base64Data);

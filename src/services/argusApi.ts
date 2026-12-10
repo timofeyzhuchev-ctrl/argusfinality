@@ -127,6 +127,7 @@ export async function analyzeImageWithArgus(
   let response: Response;
   try {
     response = await fetch('/api/analyze', {
+      signal: AbortSignal.timeout(75_000),
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -137,6 +138,9 @@ export async function analyzeImageWithArgus(
       }),
     });
   } catch (error) {
+    if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+      throw new Error('Время ожидания анализа истекло. Повторите попытку чуть позже.');
+    }
     console.warn('Network request to /api/analyze failed:', error);
     throw new Error('Не удалось подключиться к серверу API. Проверьте, что Render запустил последнюю сборку и сервис доступен.');
   }

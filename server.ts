@@ -58,11 +58,15 @@ async function startServer() {
         image,
         mimeType || 'image/jpeg',
         searchMode === 'standard' ? 'standard' : 'database',
-        registeredCandidates
+        registeredCandidates,
+        { requireRealAnalysis: true }
       );
       return res.json(result);
     } catch (err: any) {
       console.error('Error in /api/analyze:', err);
+      if (err?.name === 'TimeoutError' || err?.name === 'AbortError') {
+        return res.status(504).json({ error: 'Нейросеть не ответила за минуту. Повторите анализ чуть позже.' });
+      }
       return res.status(500).json({ 
         error: err.message || 'Ошибка обработки изображения нейросетью' 
       });
