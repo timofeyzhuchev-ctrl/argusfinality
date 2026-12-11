@@ -1,5 +1,5 @@
 // Проект «Аргус» — основной интерфейс мониторинга
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
   Upload,
   Camera,
@@ -108,6 +108,18 @@ export default function App() {
   const videoInputRef = useRef<HTMLInputElement>(null);
   const regFileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useLayoutEffect(() => {
+    const header = headerRef.current;
+    if (!header) return;
+    const measure = () => setHeaderHeight(header.getBoundingClientRect().height);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    return () => observer.disconnect();
+  }, []);
 
   // Attach stream to video element when webcam becomes active
   useEffect(() => {
@@ -628,7 +640,7 @@ export default function App() {
   return (
     <div className="argus-winter min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
       {/* Header in the style of the new cyber safe-city banner */}
-      <header className="border-b border-cyan-500/25 bg-[#030914]/90 backdrop-blur-md sticky top-0 z-30 shadow-[0_8px_32px_rgba(0,0,0,0.7)]">
+      <header ref={headerRef} className="border-b border-cyan-500/25 bg-[#030914]/90 backdrop-blur-md fixed inset-x-0 top-0 z-30 shadow-[0_8px_32px_rgba(0,0,0,0.7)]">
         <div className="argus-winter-accent" aria-hidden="true" />
         <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 md:gap-4">
           <div className="w-full md:flex-1 md:min-w-0 flex items-center">
@@ -640,6 +652,8 @@ export default function App() {
               <img
                 src="/assets/aistudio/image_c3bd38b9.png"
                 alt="АРГУС — AI для Безопасного города"
+                width={1440}
+                height={325}
                 className="w-full h-auto object-contain block"
               />
             </div>
@@ -691,7 +705,7 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center">
+      <main style={{ marginTop: headerHeight }} className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center">
         {!currentImage && !currentVideoUrl && !webcamActive && <WinterSeason />}
         {/* Success Alert */}
         {registrationSuccessMsg && (
