@@ -4,6 +4,7 @@ import { createTelegramRegistration } from './telegramRegistration';
 import { reviewPendingRecord, submitSharedRecord } from './sharedDatabase';
 import { beginProgress, card, faceComparisonReport, keyboard, normalizeButton, registrationCard, welcome, photoReport, videoReport } from './telegramPresentation';
 import { randomBytes } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { createChatDispatcher, createAnalysisSlots } from './telegramDispatch';
 import { createAnimationSender, startProcessingAnimation } from './telegramAnimation';
 import type { TelegramWebhookConfig } from './telegramWebhook';
@@ -29,10 +30,13 @@ export function createTelegramBot(token: string, options: {
   const dispatch = createChatDispatcher(() => console.error('[Telegram] Failed to process an update'));
   const photos = new Map<string, { chatId: number; expires: number; file: { file_id: string; file_size?: number } }>();
 
-  async function call(method: string, body: Record<string, unknown>, options?: { timeoutMs?: number }) {
+  async function call(method: string, body: Record<string, unknown> | FormData, options?: { timeoutMs?: number }) {
     const response = await fetch(`${api}/${method}`, {
-      method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body), signal: AbortSignal.timeout(options?.timeoutMs || 40_000),
+      method: 'POST',
+      ...(body instanceof FormData ? { body } : {
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+      }),
+      signal: AbortSignal.timeout(options?.timeoutMs || 40_000),
     });
     const data: any = await response.json();
     if (!response.ok || !data.ok) {
@@ -80,6 +84,21 @@ export function createTelegramBot(token: string, options: {
 
   async function sendCard(chatId: number, html: string) {
     await call('sendMessage', { chat_id: chatId, text: html, parse_mode: 'HTML', reply_markup: keyboard(), link_preview_options: { is_disabled: true } });
+  }
+
+  async function sendWinterWelcome(chatId: number) {
+    try {
+      const banner = await readFile(new URL('../../public/assets/aistudio/image_c3bd38b9.png', import.meta.url));
+      const form = new FormData();
+      form.set('chat_id', String(chatId));
+      form.set('caption', welcome);
+      form.set('parse_mode', 'HTML');
+      form.set('reply_markup', JSON.stringify(keyboard()));
+      form.set('photo', new Blob([new Uint8Array(banner)], { type: 'image/png' }), 'argus-newyear-2027.png');
+      await call('sendPhoto', form, { timeoutMs: 8_000 });
+    } catch {
+      await sendCard(chatId, welcome);
+    }
   }
 
   async function download(file: { file_id: string; file_size?: number }, limit = maxBytes): Promise<Buffer> {
@@ -240,6 +259,7 @@ export function createTelegramBot(token: string, options: {
       else if (command === '/photo') await sendCard(chatId, card('📷 Анализ фотографии', 'Прикрепите фото через скрепку или сделайте снимок камерой Telegram.\n\nВ отчёте: примерный возраст, признаки курения и алкоголя, наблюдения и вывод.\nРазмер — до 19 МБ.', 'Возраст оценивается по внешности и может быть неточным.'));
       else if (command === '/video') await sendCard(chatId, card('🎬 Анализ видео', 'Прикрепите видео через скрепку.\n\nДо 19 МБ · MP4, WebM или MOV\nВ ответе появятся найденные эпизоды и их время.', 'Обработка видео может занять несколько минут.'));
       else if (command === '/help') await sendCard(chatId, card('ℹ️ Как пользоваться', 'Фото и видео можно отправлять сразу. Фото сверяется с одобренными записями.\n\n/match — только сверка фото с базой\n/add — новая запись в общую базу\n/skip — пропустить необязательное поле\n/save — подтвердить запись\n/cancel — отменить действие\n\nЧерновик записи действует 15 минут.', 'Результаты нейросети могут быть ошибочными.'));
+      else if (command === '/start') await sendWinterWelcome(chatId);
       else await sendCard(chatId, welcome);
       return;
     }
@@ -317,7 +337,7 @@ export function createTelegramBot(token: string, options: {
     notifyAdminNewRecord,
     start(webhook?: TelegramWebhookConfig) {
       void call('setMyCommands', { commands: [
-        { command: 'start', description: 'Главное меню Аргуса' },
+        { command: 'start', description: '🎄 Новогоднее меню Аргуса' },
         { command: 'photo', description: 'Анализ фотографии' },
         { command: 'video', description: 'Анализ видео' },
         { command: 'add', description: 'Добавить запись в общую базу' },

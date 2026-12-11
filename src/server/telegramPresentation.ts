@@ -5,13 +5,14 @@ import { faceMatchDescription, hasArgusFaceRecord, type ArgusFaceMatch } from '.
 export type RegistrationStep = 'name' | 'birth' | 'org' | 'vk' | 'photo' | 'confirm';
 export const labels = {
   photo: '📷 Анализ фото', video: '🎬 Анализ видео', add: '➕ Добавить запись',
-  help: 'ℹ️ Помощь', cancel: '✕ Отмена', skip: 'Пропустить →', save: '✓ Сохранить',
+  match: '🔎 Сверить фото', help: 'ℹ️ Помощь', cancel: '✕ Отмена', skip: 'Пропустить →', save: '✓ Сохранить',
 } as const;
 
 export function normalizeButton(text?: string) {
   const commands: Record<string, string> = {
     [labels.photo]: '/photo', [labels.video]: '/video', [labels.add]: '/add',
-    [labels.help]: '/help', [labels.cancel]: '/cancel', [labels.skip]: '/skip', [labels.save]: '/save',
+    [labels.match]: '/match', [labels.help]: '/help', [labels.cancel]: '/cancel',
+    [labels.skip]: '/skip', [labels.save]: '/save',
   };
   return text ? commands[text.trim()] || text : text;
 }
@@ -20,13 +21,13 @@ export function keyboard(step?: RegistrationStep) {
   const rows = step === 'confirm' ? [[labels.save], [labels.cancel]]
     : step === 'org' || step === 'vk' ? [[labels.skip, labels.cancel]]
     : step ? [[labels.cancel]]
-    : [[labels.photo, labels.video], [labels.add], [labels.help]];
+    : [[labels.photo, labels.video], [labels.match, labels.add], [labels.help]];
   const styles: Partial<Record<string, 'success' | 'danger' | 'primary'>> = {
     [labels.photo]: 'primary', [labels.video]: 'primary', [labels.add]: 'success',
     [labels.save]: 'success', [labels.cancel]: 'danger',
   };
   return { keyboard: rows.map(row => row.map(text => styles[text] ? { text, style: styles[text] } : { text })), resize_keyboard: true,
-    input_field_placeholder: step ? 'Ответьте на вопрос…' : 'Выберите действие или отправьте файл' };
+    input_field_placeholder: step ? 'Ответьте на вопрос…' : '❄️ Выберите действие или отправьте файл' };
 }
 
 export const escapeHtml = (value: unknown) => String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -43,10 +44,11 @@ export function registrationCard(text: string, step?: RegistrationStep) {
   return `<b>◈ АРГУС</b>  ·  НОВАЯ ЗАПИСЬ\n\n<b>${index + 1}/6 · ${names[index]}</b>\n<code>${track}</code>\n\n${escapeHtml(text)}`;
 }
 
-export const welcome = '<b>◈ АРГУС</b>  ·  ВИЗУАЛЬНЫЙ АНАЛИЗ\n\n' +
-  quote('Отправьте фото или видео. Аргус изучит кадры и соберёт отчёт прямо здесь.') + '\n\n' +
-  '📷 <b>Фото</b> · сверка с базой, примерный возраст и видимые признаки\n' +
+export const welcome = '<b>🎄 Новогодний Аргус</b>\n\n' +
+  'С наступающим 2027 годом! Санта и эльфы уже на посту.\n\n' +
+  '📷 <b>Фото</b> · примерный возраст и видимые признаки\n' +
   '🎬 <b>Видео</b> · эпизоды и отметки времени\n' +
+  '🔎 <b>Сверка</b> · поиск похожей записи по фото\n' +
   '➕ <b>База</b> · новая заявка на проверку';
 
 const clean = (value: unknown, max = 100) => typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '';
@@ -78,12 +80,12 @@ function faceComparisonBlock(match: ArgusFaceMatch, showAdminDetails: boolean): 
 
 export function faceComparisonReport(match: ArgusFaceMatch, visualUnavailable = false, showAdminDetails = false): string {
   const note = visualUnavailable ? '\n\n<i>Визуальный анализ снимка недоступен.</i>' : '';
-  return `<b>◈ АРГУС</b>  ·  СВЕРКА С БАЗОЙ\n\n${faceComparisonBlock(match, showAdminDetails)}${note}`;
+  return `<b>❄️ АРГУС</b>  ·  СВЕРКА С БАЗОЙ\n\n${faceComparisonBlock(match, showAdminDetails)}${note}`;
 }
 
 /** Compose a report from observations, never echo invented identity or legal claims. */
 export function photoReport(result: ArgusAnalysisResponse, match?: ArgusFaceMatch, showAdminDetails = false): string {
-  if (result.personDetected === false) return card('◈ АРГУС · ОТЧЁТ ПО ФОТО',
+  if (result.personDetected === false) return card('❄️ АРГУС · ОТЧЁТ ПО ФОТО',
     'Человек в кадре не обнаружен.\n\nВозраст и признаки поведения человека не оценивались. Попробуйте более чёткий снимок, на котором видны лицо и руки.',
     'Это оценка изображения нейросетью, возможна ошибка.') + (match ? `\n\n<b>Сверка с базой</b>\n${faceComparisonBlock(match, showAdminDetails)}` : '');
   const age = ageNumber(result.ageEstimation?.estimatedAge);
@@ -110,7 +112,7 @@ export function photoReport(result: ArgusAnalysisResponse, match?: ArgusFaceMatc
     .slice(0, 6).map(object => clean(object.label, 45)).filter(Boolean);
   if (objects.length) details.push(`Объекты в кадре: ${objects.join(' · ')}`);
   const matchBlock = match ? `<b>Сверка с базой</b>\n${faceComparisonBlock(match, showAdminDetails)}\n\n` : '';
-  return '<b>◈ АРГУС</b>  ·  ОТЧЁТ ПО ФОТО\n\n' +
+  return '<b>❄️ АРГУС</b>  ·  ОТЧЁТ ПО ФОТО\n\n' +
     `<b>Возраст</b> · ${escapeHtml(ageSummary)}\n` +
     `<b>Курение / вейпинг</b> · ${sign(smoking)}\n` +
     `<b>Алкоголь</b> · ${sign(alcohol, 'возможные признаки')}\n` +
@@ -128,7 +130,7 @@ export function videoReport(result: VideoSmokingAnalysis): string {
       escapeHtml(`${clean(event.typeLabelRu, 65) || 'Предполагаемый эпизод'}\n${clean(event.description, 130)}\n` +
       `Уверенность модели: ${percentage(event.confidence)}${age ? ` · возраст ≈ ${age} ${ageUnit(age)}` : ''}`);
   }).join('\n\n');
-  return '<b>◈ АРГУС</b>  ·  ОТЧЁТ ПО ВИДЕО\n\n' +
+  return '<b>❄️ АРГУС</b>  ·  ОТЧЁТ ПО ВИДЕО\n\n' +
     quote(result.smokingDetected === true ? 'На видео обнаружены признаки возможного курения или вейпинга.'
       : 'Признаков курения или вейпинга в результате анализа не выявлено.') +
     `\n\n<b>Эпизоды · ${events.length}</b>\n${timeline ? `<blockquote expandable>${timeline}</blockquote>` : 'Эпизоды не выделены.'}` +
@@ -144,7 +146,7 @@ export async function beginProgress(call: Call, chatId: number, video: boolean) 
   let nextEditAt = 0, lastTypingAt = startedAt;
   let pending: Promise<void> = Promise.resolve();
   let messageId: number | undefined;
-  const text = () => card(`◈ АРГУС · ${video ? 'ВИДЕО' : 'ФОТО'}`,
+  const text = () => card(`❄️ АРГУС · ${video ? 'ВИДЕО' : 'ФОТО'}`,
     `${['▰ ▱ ▱ ▱ ▱', '▱ ▰ ▱ ▱ ▱', '▱ ▱ ▰ ▱ ▱', '▱ ▱ ▱ ▰ ▱', '▱ ▱ ▱ ▱ ▰', '▱ ▱ ▱ ▰ ▱', '▱ ▱ ▰ ▱ ▱', '▱ ▰ ▱ ▱ ▱'][frame++ % 8]}\n\n${stage}\nПрошло: ${Math.floor((Date.now() - startedAt) / 1000)} сек.`,
     video ? 'Анализ видео может занять несколько минут. Отчёт появится здесь.' : 'Анализирую изображение. Отчёт появится здесь.');
   void call('sendChatAction', { chat_id: chatId, action: 'typing' }, { timeoutMs: 5000 }).catch(() => {});
