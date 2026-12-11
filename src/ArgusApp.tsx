@@ -627,11 +627,9 @@ export default function App() {
 
   return (
     <div className="argus-winter min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
-      {/* Top Cyber Cyan Accent Line */}
-      <div className="argus-winter-accent" />
-
       {/* Header in the style of the new cyber safe-city banner */}
       <header className="border-b border-cyan-500/25 bg-[#030914]/90 backdrop-blur-md sticky top-0 z-30 shadow-[0_8px_32px_rgba(0,0,0,0.7)]">
+        <div className="argus-winter-accent" aria-hidden="true" />
         <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 md:gap-4">
           <div className="w-full md:flex-1 md:min-w-0 flex items-center">
             <div
