@@ -11,6 +11,8 @@ import {
   User,
   Loader2,
   Download,
+  Presentation,
+  ArrowUpRight,
   Calendar,
   Globe,
   Database,
@@ -43,6 +45,7 @@ import { ImageHudViewer } from './components/ImageHudViewer';
 import { VideoAnalysisPanel } from './components/VideoAnalysisPanel';
 import { SharedDatabaseAdmin } from './components/SharedDatabaseAdmin';
 import { WinterSeason } from './components/WinterSeason';
+import './ProjectHeader.css';
 
 export interface ImageMetaData {
   name: string;
@@ -110,6 +113,18 @@ export default function App() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const presentation = useRef<HTMLDialogElement>(null);
+  const slides = useRef<HTMLIFrameElement>(null);
+  const [slidesLoaded, setSlidesLoaded] = useState(false);
+
+  useEffect(() => {
+    function onPresentationMessage(event: MessageEvent) {
+      if (event.origin !== window.location.origin || event.source !== slides.current?.contentWindow) return;
+      if (event.data === 'argus:close-presentation') presentation.current?.close();
+    }
+    window.addEventListener('message', onPresentationMessage);
+    return () => window.removeEventListener('message', onPresentationMessage);
+  }, []);
 
   useLayoutEffect(() => {
     const header = headerRef.current;
@@ -639,67 +654,88 @@ export default function App() {
 
   return (
     <div className="argus-winter min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
-      {/* Header in the style of the new cyber safe-city banner */}
+      <dialog ref={presentation} aria-label="Презентация проекта АРГУС" className="argus-presentation">
+        {slidesLoaded && (
+          <iframe
+            ref={slides}
+            src="/presentation.html"
+            title="Презентация проекта АРГУС"
+            allowFullScreen
+            onLoad={() => slides.current?.focus()}
+          />
+        )}
+      </dialog>
       <header ref={headerRef} className="border-b border-cyan-500/25 bg-[#030914]/90 backdrop-blur-md fixed inset-x-0 top-0 z-30 shadow-[0_8px_32px_rgba(0,0,0,0.7)]">
         <div className="argus-winter-accent" aria-hidden="true" />
-        <div className="max-w-5xl mx-auto px-3 sm:px-4 py-2 sm:py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 md:gap-4">
-          <div className="w-full md:flex-1 md:min-w-0 flex items-center">
-            <div
-              onClick={handleReset}
-              className="w-full rounded-xl bg-[#040d1a] border-2 border-cyan-400/50 overflow-hidden flex items-center justify-center shadow-[0_0_24px_rgba(6,182,212,0.35)] cursor-pointer group transition-transform hover:scale-[1.005]"
-              title="На главную «Аргус»"
-            >
-              <img
-                src="/assets/aistudio/image_c3bd38b9.png"
-                alt="АРГУС — AI для Безопасного города"
-                width={1440}
-                height={325}
-                className="w-full h-auto object-contain block"
-              />
-            </div>
-          </div>
-
-          <div className="w-full md:w-auto flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 text-xs shrink-0">
-            {/* Argus DB Registry */}
-            <button
-              onClick={() => setIsPeopleListOpen(true)}
-              className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-100 border border-cyan-400/35 shadow-[0_0_15px_rgba(6,182,212,0.15)] transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Database className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="font-medium">Управление базой</span>
-            </button>
-
-            {/* Add person */}
-            <button
-              onClick={() => handleOpenRegisterModal()}
-              className="flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-xl argus-btn-primary transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <UserPlus className="w-3.5 h-3.5" />
-              <span>Внести в базу</span>
-            </button>
-
+        <div className="argus-header-inner">
+          <button type="button" className="argus-brand" onClick={handleReset} aria-label="На главную «Аргус»">
+            <img src="/argus-winter.webp" alt="" width={1620} height={540} fetchPriority="high" />
+            <span className="argus-wordmark">
+              <span className="font-argus-display">АРГУС</span>
+              <span>ИИ для безопасного города</span>
+            </span>
+          </button>
+          <div className="argus-header-actions text-xs">
             <a
-              href="/download/argus-ai-v3.zip?v=3"
-              onClick={(e) => {
-                e.currentTarget.href = `/download/argus-ai-v3.zip?t=${Date.now()}`;
+              href="/presentation.html"
+              className="argus-present-link"
+              aria-haspopup="dialog"
+              onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                if (!presentation.current?.showModal) return;
+                event.preventDefault();
+                setSlidesLoaded(true);
+                presentation.current.showModal();
+                slides.current?.focus();
+                slides.current?.contentWindow?.postMessage('argus:resize', window.location.origin);
               }}
-              download="argus-ai-v3.zip"
-              className="px-2.5 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-200/80 hover:text-white border border-cyan-400/30 transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
-              title="Скачать свежий проект (.zip)"
             >
-              <Download className="w-3.5 h-3.5 text-cyan-400" />
-              <span className="font-medium">.zip</span>
+              <Presentation size={19} aria-hidden="true" />
+              Презентация проекта
+              <ArrowUpRight size={17} aria-hidden="true" />
             </a>
-
-            {currentImage && (
+            <div className="argus-header-tools">
+              {/* Argus DB Registry */}
               <button
-                onClick={handleReset}
-                className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-100 border border-cyan-400/35 transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                onClick={() => setIsPeopleListOpen(true)}
+                className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-100 border border-cyan-400/35 shadow-[0_0_15px_rgba(6,182,212,0.15)] transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
-                <span className="hidden xs:inline sm:inline">Сменить фото</span>
+                <Database className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="font-medium">Управление базой</span>
               </button>
-            )}
+
+              {/* Add person */}
+              <button
+                onClick={() => handleOpenRegisterModal()}
+                className="flex-1 sm:flex-initial justify-center px-3 sm:px-3.5 py-2 rounded-xl argus-btn-primary transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                <span>Внести в базу</span>
+              </button>
+
+              <a
+                href="/download/argus-ai-v3.zip?v=3"
+                onClick={(e) => {
+                  e.currentTarget.href = `/download/argus-ai-v3.zip?t=${Date.now()}`;
+                }}
+                download="argus-ai-v3.zip"
+                className="px-2.5 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-200/80 hover:text-white border border-cyan-400/30 transition-colors cursor-pointer flex items-center justify-center gap-1 whitespace-nowrap shrink-0"
+                title="Скачать свежий проект (.zip)"
+              >
+                <Download className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="font-medium">.zip</span>
+              </a>
+
+              {currentImage && (
+                <button
+                  onClick={handleReset}
+                  className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-100 border border-cyan-400/35 transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
+                  <span className="hidden xs:inline sm:inline">Сменить фото</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </header>
