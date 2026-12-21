@@ -3,6 +3,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import {existsSync} from 'node:fs';
 import { processArgusImage, getProviderInfo } from './src/server/geminiService';
 import { analyzeVideoSmoking, VideoAnalysisError } from './src/server/videoSmokingService';
 import { createSharedDatabaseRouter } from './src/server/sharedDatabase';
@@ -19,6 +20,38 @@ async function startServer() {
   const app = express();
   const httpServer = http.createServer(app);
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+  const lab = process.env.ARGUS_LAB === '1';
+  const render = process.env.RENDER === 'true' || !!process.env.RENDER_SERVICE_ID;
+  if (render && !lab) {
+    process.env.NODE_ENV = 'production';
+    process.env.ARGUS_DATABASE_URL ||= process.env.DATABASE_URL;
+    process.env.ARGUS_FONT ||= path.join(__dirname, 'fonts', 'RussoOne.ttf');
+    app.set('trust proxy', 1);
+  }
+  const hosted = !lab && (process.env.ARGUS_HOSTED === '1' ||
+    (render && process.env.ARGUS_HOSTED !== '0' && !!process.env.ARGUS_DATABASE_URL &&
+      (process.env.ARGUS_PHOTO_KEY?.length ?? 0)>=32 && (process.env.ADMIN_API_TOKEN?.length ?? 0)>=32));
+  if (lab || hosted) {
+    if (hosted && (!process.env.ARGUS_DATABASE_URL || (process.env.ARGUS_PHOTO_KEY?.length ?? 0)<32 ||
+        (process.env.ADMIN_API_TOKEN?.length ?? 0)<32 || !process.env.ARGUS_FONT || !existsSync(process.env.ARGUS_FONT))) {
+      throw Error('Configure ARGUS_DATABASE_URL, ARGUS_PHOTO_KEY, ADMIN_API_TOKEN and ARGUS_FONT');
+    }
+    if (process.env.NODE_ENV !== 'production') throw Error('Run the test build using start.ps1');
+    if (lab) app.use((req,res,next)=>{
+      if (!['localhost','127.0.0.1'].includes(req.hostname)) return res.sendStatus(403);
+      next();
+    });
+    const close = await (await import('./src/lab/router')).attach(app);
+    const shutdown = () => {
+      clearInterval(watch);
+      httpServer.close(() => { void close().finally(()=>process.exit(0)); });
+    };
+    const watch = lab ? setInterval(()=>{
+      if(existsSync('.runtime/stop-'+process.pid))shutdown();
+    },500) : undefined;
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+  }
 
   const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const telegram = telegramToken ? createTelegramBot(telegramToken, {
@@ -159,8 +192,8 @@ async function startServer() {
     return res.status(statusCode).send('Internal Server Error');
   });
 
-  httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`[ARGUS-AI] Сервер запущен на http://0.0.0.0:${PORT}`);
+  httpServer.listen(PORT, lab ? '127.0.0.1' : '0.0.0.0', () => {
+    console.log(`[ARGUS-AI] Сервер запущен на http://${lab?'127.0.0.1':'0.0.0.0'}:${PORT}`);
     if (telegramConfigValid) telegram?.start(webhook);
   });
 }

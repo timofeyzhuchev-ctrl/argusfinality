@@ -13,7 +13,20 @@ function database(): pg.Pool {
   return pool ??= new Pool({ connectionString: url, max: 5 });
 }
 async function ready(): Promise<pg.Pool> {
-  const db = database();
+  if (process.env.ARGUS_LAB === '1') {
+    const { local } = await import('../lab/db');
+    if (local) {
+      const adapter = {query: async (s:string, args?:any[]) => {
+        if (!args && s.includes('CREATE TABLE')) return local.exec(s);
+        const result = await local.query(s, args);
+        return {...result, rowCount:result.affectedRows ?? result.rows.length};
+      }};
+      pool ??= adapter as unknown as pg.Pool;
+    } else {
+      pool ??= new Pool({connectionString:process.env.ARGUS_DATABASE_URL, max:5});
+    }
+  }
+  const db = pool ?? database();
   initialization ??= db.query(`CREATE TABLE IF NOT EXISTS argus_shared_records (
     id uuid PRIMARY KEY, full_name text NOT NULL, birth_date date NOT NULL,
     school_or_org text NOT NULL DEFAULT '', vk_url text NOT NULL DEFAULT '',

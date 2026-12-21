@@ -40,12 +40,13 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { analyzeImageWithArgus } from './services/argusApi';
-import { ArgusAnalysisResponse, RussianDatabaseMatch, ArgusPersonRecord } from './types/argus';
+import { ArgusAnalysisResponse, RussianDatabaseMatch } from './types/argus';
 import { ImageHudViewer } from './components/ImageHudViewer';
 import { VideoAnalysisPanel } from './components/VideoAnalysisPanel';
 import { SharedDatabaseAdmin } from './components/SharedDatabaseAdmin';
 import { WinterSeason } from './components/WinterSeason';
 import './ProjectHeader.css';
+import {Verification,LabAdmin,api} from './components/Lab';
 
 export interface ImageMetaData {
   name: string;
@@ -58,6 +59,14 @@ export interface ImageMetaData {
 }
 
 export default function App() {
+  const [config,configure]=useState<any>(null);
+  const [admin,openAdmin]=useState(window.location.hash==='#lab');
+  const [token,setToken]=useState('');
+  const [options,setOptions]=useState<any>({});
+  const [elapsed,setElapsed]=useState(0);
+  const sequence=useRef(0), loadVersion=useRef(0);
+  const extra=config?.flags?.ui ?? true;
+  useEffect(()=>{void api('config').then(configure).catch(()=>configure({flags:{ui:false}}))},[]);
   const [currentImage, setCurrentImage] = useState<string | null>(null);
   const [currentVideoUrl, setCurrentVideoUrl] = useState<string | null>(null);
   const [currentVideoFile, setCurrentVideoFile] = useState<File | null>(null);
@@ -82,17 +91,6 @@ export default function App() {
   const [isPhotoVisible, setIsPhotoVisible] = useState<boolean>(true);
   const [hoveredBoxIndex, setHoveredBoxIndex] = useState<number | null>(null);
 
-  // Persistent Argus Database of registered persons
-  const [registeredPeople, setRegisteredPeople] = useState<ArgusPersonRecord[]>(() => {
-    try {
-      const saved = localStorage.getItem('argus_registered_people');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.error('Failed to load registered people', e);
-    }
-    return [];
-  });
-
   // Modals
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState<boolean>(false);
   const [isPeopleListOpen, setIsPeopleListOpen] = useState(() => window.location.hash === '#admin');
@@ -108,6 +106,7 @@ export default function App() {
   const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const regFileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -168,15 +167,6 @@ export default function App() {
     if (!currentVideoUrl) setCurrentVideoFile(null);
   }, [currentVideoUrl]);
 
-  // Save registered people to localStorage on change
-  useEffect(() => {
-    try {
-      localStorage.setItem('argus_registered_people', JSON.stringify(registeredPeople));
-    } catch (e) {
-      console.warn('Failed to save registered people', e);
-    }
-  }, [registeredPeople]);
-
   const handleCopyQuery = () => {
     const query =
       analysis?.safeCityBiometrics?.vkProfile?.username &&
@@ -196,7 +186,7 @@ export default function App() {
 Дата: ${new Date().toLocaleString('ru-RU')}
 Файл: ${imageMeta?.name || 'Изображение'} (${imageMeta?.width || 0}×${imageMeta?.height || 0} px, ${imageMeta?.sizeKb || 0} КБ)
 --------------------------------------------------
-РЕЗУЛЬТАТ: ${analysis.isSmokingOrVaping ? 'ФАКТ КУРЕНИЯ ОБНАРУЖЕН' : 'КУРЕНИЕ НЕ ЗАФИКСИРОВАНО'}
+РЕЗУЛЬТАТ: ${analysis.isSmokingOrVaping ? 'ОБНАРУЖЕНЫ ПРИЗНАКИ КУРЕНИЯ' : 'КУРЕНИЕ НЕ ЗАФИКСИРОВАНО'}
 Устройство: ${analysis.isSmokingOrVaping ? analysis.deviceLabelRu : 'Нет'}
 Алкоголь в руке: ${analysis.isHoldingAlcohol ? analysis.alcoholLabelRu || 'Да' : 'Нет'}
 Уверенность: ${analysis.confidencePercentage}%
@@ -212,7 +202,7 @@ export default function App() {
 База «Аргус»: ${analysis.safeCityBiometrics.findFaceMatched ? 'Зарегистрирован' : 'Не найден'}
 --------------------------------------------------
 ЮРИДИЧЕСКАЯ КВАЛИФИКАЦИЯ:
-Нарушение: ${analysis.legalAssessment.violationDetected ? 'ДА' : 'НЕТ'}
+Предварительная оценка, требуется проверка: ${analysis.legalAssessment.violationDetected ? 'ДА' : 'НЕТ'}
 Статья: ${analysis.legalAssessment.applicableArticle}
 Ответственность: ${analysis.legalAssessment.responsibleSubject}
 Штраф: ${analysis.legalAssessment.fineAmountRu}
@@ -276,110 +266,18 @@ export default function App() {
     finally { setSharedSubmitting(false); }
   };
 
-  const handleSaveToArgusDb = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!regFullName.trim() || !regBirthDate) {
-      setErrorMsg('Пожалуйста, укажите ФИО и дату рождения');
-      return;
-    }
-
-    const birthDateObj = new Date(regBirthDate);
-    const birthYear = birthDateObj.getFullYear();
-    const age = Math.max(1, 2026 - birthYear);
-    const isMinor = age < 18;
-    const formattedDate = birthDateObj.toLocaleDateString('ru-RU');
-
-    const newRecord: ArgusPersonRecord = {
-      id: 'argus_' + Date.now(),
-      fullName: regFullName.trim(),
-      birthDate: formattedDate,
-      age,
-      isMinor,
-      schoolOrOrg: regSchoolOrOrg.trim() || undefined,
-      vkUrl: regVkUrl.trim() || undefined,
-      photoUrl: regPhoto || currentImage || '',
-      registeredAt: new Date().toLocaleDateString('ru-RU'),
-    };
-
-    const updated = [newRecord, ...registeredPeople];
-    setRegisteredPeople(updated);
-
-    if (analysis) {
-      const minAge = Math.max(12, Math.floor(age - 1));
-      const maxAge = Math.min(65, Math.ceil(age + 1));
-      const searchName = newRecord.fullName.split(/\s+/).slice(0, 2).join(' ');
-      const vkSearch =
-        newRecord.vkUrl ||
-        `https://vk.com/search/people?q=${encodeURIComponent(searchName)}&c%5Bage_from%5D=${minAge}&c%5Bage_to%5D=${maxAge}`;
-
-      setAnalysis({
-        ...analysis,
-        safeCityBiometrics: {
-          ...analysis.safeCityBiometrics,
-          findFaceMatched: true,
-          matchedInArgusDb: true,
-          matchedPersonId: newRecord.id,
-          confidence: 100,
-          fullName: newRecord.fullName,
-          birthDate: newRecord.birthDate,
-          passportAge: age,
-          status: isMinor ? (age < 16 ? 'minor_under_16' : 'minor_16_to_17') : 'adult',
-          searchMatchSnippet: 'Личность верифицирована в базе «Аргус»',
-          educationFacility: newRecord.schoolOrOrg,
-          vkProfile: {
-            matched: true,
-            username: searchName,
-            fullName: newRecord.fullName,
-            searchQuery: `${searchName}, ${age} лет`,
-            vkSearchUrl: vkSearch,
-            yandexSearchUrl: `https://yandex.ru/search/?text=${encodeURIComponent(searchName + ' vk.com')}`,
-            profileUrl: vkSearch,
-            city: 'Россия',
-            confidence: 100,
-          },
-          databases: [
-            {
-              id: 'db_argus',
-              name: 'База «Аргус»',
-              code: 'argus_db',
-              category: 'internal',
-              matched: true,
-              confidence: 100,
-              statusBadge: 'Опознан в базе «Аргус»',
-              details: `Запись подтверждена • ${newRecord.fullName}`,
-              sourceType: 'База «Аргус»',
-            },
-          ],
-        },
-      });
-    }
-
-    setIsRegisterModalOpen(false);
-    setRegistrationSuccessMsg(`Профиль «${newRecord.fullName}» сохранен в базе.`);
-    setTimeout(() => setRegistrationSuccessMsg(null), 3500);
-  };
-
-  const handleDeleteRegisteredPerson = (id: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const updated = registeredPeople.filter((p) => p.id !== id);
-    setRegisteredPeople(updated);
-  };
-
-  const handleSelectRegisteredPerson = (person: ArgusPersonRecord) => {
-    setIsPeopleListOpen(false);
-    if (person.photoUrl) {
-      handleProcessImage(person.photoUrl);
-    }
-  };
-
   const handleProcessImage = async (base64Img: string, mode = searchMode) => {
+    const ticket=++sequence.current;
+    setAnalysis(null);
     setCurrentImage(base64Img);
+    const start=performance.now();
     setIsAnalyzing(true);
     setErrorMsg(null);
     setIsPhotoVisible(true);
 
     const imgObj = new Image();
     imgObj.onload = () => {
+      if(ticket!==sequence.current)return;
       const now = new Date();
       const w = imgObj.naturalWidth;
       const h = imgObj.naturalHeight;
@@ -402,12 +300,15 @@ export default function App() {
     try {
       const res = await analyzeImageWithArgus(base64Img, undefined, mode);
 
+      if(ticket!==sequence.current)return;
+      setElapsed(Math.round(performance.now()-start));
       setAnalysis(res);
     } catch (err: any) {
+      if(ticket!==sequence.current)return;
       console.error('Analysis error:', err);
       setErrorMsg(err instanceof Error ? err.message : 'Не удалось связаться с API. Проверьте настройки сервера.');
     } finally {
-      setIsAnalyzing(false);
+      if(ticket===sequence.current)setIsAnalyzing(false);
     }
   };
 
@@ -418,6 +319,7 @@ export default function App() {
     }
 
     try {
+      ++sequence.current;
       const videoUrl = URL.createObjectURL(file);
       setCurrentVideoUrl(videoUrl);
       setCurrentVideoFile(file);
@@ -458,6 +360,10 @@ export default function App() {
   };
 
   const handleSelectedFile = (file: File) => {
+    const version=++loadVersion.current;
+    if(extra&&file.type.startsWith('image/')&&(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>12*1024*1024)){
+      setErrorMsg('Выберите JPG, PNG или WebP до 12 МБ.');return;
+    }
     const isVideo = file.type.startsWith('video/') || /\.(mp4|webm|mov|avi|mkv|m4v|ogv|3gp)$/i.test(file.name);
     const isImage = file.type.startsWith('image/') || /\.(png|jpe?g|gif|webp|bmp|avif)$/i.test(file.name);
 
@@ -471,6 +377,10 @@ export default function App() {
       return;
     }
 
+    ++sequence.current;
+    
+    setIsAnalyzing(false);
+    if(currentImage)setOptions({});
     if (!file.size) {
       setErrorMsg('Файл пустой или не удалось прочитать его содержимое.');
       return;
@@ -494,6 +404,7 @@ export default function App() {
     });
     const reader = new FileReader();
     reader.onload = (event) => {
+      if(version!==loadVersion.current)return;
       const rawBase64 = event.target?.result as string;
       if (!rawBase64) {
         setErrorMsg('Не удалось прочитать выбранное изображение.');
@@ -501,6 +412,7 @@ export default function App() {
       }
       const img = new Image();
       img.onload = () => {
+        if(version!==loadVersion.current)return;
         const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
         const divisor = gcd(img.width, img.height) || 1;
         setImageMeta({
@@ -527,10 +439,10 @@ export default function App() {
           handleProcessImage(rawBase64);
         }
       };
-      img.onerror = () => setErrorMsg('Выбранный файл не удалось декодировать как изображение.');
+      img.onerror = () => {if(version===loadVersion.current)setErrorMsg('Выбранный файл не удалось декодировать как изображение.')};
       img.src = rawBase64;
     };
-    reader.onerror = () => setErrorMsg('Не удалось прочитать выбранный файл.');
+    reader.onerror = () => {if(version===loadVersion.current)setErrorMsg('Не удалось прочитать выбранный файл.')};
     reader.readAsDataURL(file);
   };
 
@@ -624,6 +536,8 @@ export default function App() {
   };
 
   const handleReset = () => {
+    ++sequence.current;++loadVersion.current;
+    setOptions({});setIsAnalyzing(false);
     if (mediaStream) {
       mediaStream.getTracks().forEach((track) => track.stop());
       setMediaStream(null);
@@ -652,6 +566,17 @@ export default function App() {
       analysis.safeCityBiometrics.fullName !== 'Не определено'
   );
 
+  useEffect(()=>{
+    function paste(e: ClipboardEvent){
+      if(!extra||webcamActive||currentVideoUrl||admin||isRegisterModalOpen||isPeopleListOpen)return;
+      const f=Array.from(e.clipboardData?.files||[]).find(v=>v.type.startsWith('image/'));
+      if(f){e.preventDefault();handleSelectedFile(f)}
+    }
+    window.addEventListener('paste',paste);
+    return ()=>window.removeEventListener('paste',paste);
+  });
+  const isHome = !currentImage && !currentVideoUrl && !webcamActive;
+
   return (
     <div className="argus-winter min-h-screen text-cyan-50 flex flex-col font-sans antialiased selection:bg-cyan-500 selection:text-slate-950">
       <dialog ref={presentation} aria-label="Презентация проекта АРГУС" className="argus-presentation">
@@ -669,11 +594,7 @@ export default function App() {
         <div className="argus-winter-accent" aria-hidden="true" />
         <div className="argus-header-inner">
           <button type="button" className="argus-brand" onClick={handleReset} aria-label="На главную «Аргус»">
-            <img src="/argus-winter.webp" alt="" width={1620} height={540} fetchPriority="high" />
-            <span className="argus-wordmark">
-              <span className="font-argus-display">АРГУС</span>
-              <span>ИИ для безопасного города</span>
-            </span>
+            <img src="/assets/aistudio/image_c3bd38b9.png" alt="АРГУС — ИИ для безопасного города" width={1440} height={325} fetchPriority="high" />
           </button>
           <div className="argus-header-actions text-xs">
             <a
@@ -697,7 +618,7 @@ export default function App() {
             <div className="argus-header-tools">
               {/* Argus DB Registry */}
               <button
-                onClick={() => setIsPeopleListOpen(true)}
+                onClick={() => extra ? openAdmin(true) : setIsPeopleListOpen(true)}
                 className="px-2.5 sm:px-3 py-2 rounded-xl bg-[#08182b] hover:bg-[#0e2746] text-cyan-100 border border-cyan-400/35 shadow-[0_0_15px_rgba(6,182,212,0.15)] transition-colors cursor-pointer flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Database className="w-3.5 h-3.5 text-cyan-400" />
@@ -741,196 +662,191 @@ export default function App() {
       </header>
 
       {/* Main Container */}
-      <main style={{ marginTop: headerHeight }} className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center">
-        {!currentImage && !currentVideoUrl && !webcamActive && <WinterSeason />}
-        {/* Success Alert */}
-        {registrationSuccessMsg && (
-          <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-400/40 text-emerald-200 text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/30">
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{registrationSuccessMsg}</span>
-          </div>
-        )}
+      <main style={{ marginTop: headerHeight }} className={isHome ? "argus-home" : "flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center"}>
+        {isHome && <WinterSeason />}
+        <div className={isHome ? "argus-workspace" : "contents"}>
+          {isHome && <h2>Анализ фото и видео</h2>}
+          {/* Success Alert */}
+          {registrationSuccessMsg && (
+            <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-400/40 text-emerald-200 text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/30">
+              <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              <span>{registrationSuccessMsg}</span>
+            </div>
+          )}
 
-        {/* Mode Switcher */}
-        <div className="flex flex-col items-center justify-center mb-5 sm:mb-6">
-          <div className="p-1 rounded-2xl bg-[#061426]/90 border border-cyan-400/30 flex w-full sm:w-auto sm:inline-flex shadow-lg shadow-cyan-950/40">
-            <button
-              onClick={() => {
-                setSearchMode('standard');
-                if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'standard');
-              }}
-              className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                searchMode === 'standard'
-                  ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-600 text-slate-950 font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
-                  : 'text-cyan-200/70 hover:text-white'
-              }`}
-            >
-              <Zap className="w-3.5 h-3.5 shrink-0" />
-              <span>Обычный анализ</span>
-            </button>
-
-            <button
-              onClick={() => {
-                setSearchMode('database');
-                if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'database');
-              }}
-              className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                searchMode === 'database'
-                  ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold shadow-[0_0_15px_rgba(14,165,233,0.4)]'
-                  : 'text-cyan-200/70 hover:text-white'
-              }`}
-            >
-              <Database className="w-3.5 h-3.5 shrink-0" />
-              <span>Pro анализ</span>
-            </button>
-          </div>
-
-          <p className="text-xs text-cyan-200/70 mt-2 text-center px-2">
-            {searchMode === 'standard'
-              ? 'Быстрая оценка возраста, факта курения и алкоголя в руке'
-              : 'Подробный отчёт. Сверка с базой «Аргус» доступна в управлении базой.'}
-          </p>
-        </div>
-
-        {/* Webcam Capture */}
-        {webcamActive && (
-          <div className="mb-6 p-3 sm:p-4 rounded-2xl argus-card flex flex-col items-center">
-            <video
-              ref={videoRef}
-              className="rounded-xl border border-cyan-400/40 max-h-96 w-full object-cover bg-black"
-              autoPlay
-              muted
-              playsInline
-            />
-            <div className="flex gap-2 mt-3 w-full sm:w-auto justify-center">
+          {/* Mode Switcher */}
+          <div className="argus-modes flex flex-col items-center justify-center mb-5 sm:mb-6">
+            <div className="p-1 rounded-2xl bg-[#061426]/90 border border-cyan-400/30 flex w-full sm:w-auto sm:inline-flex shadow-lg shadow-cyan-950/40">
               <button
-                onClick={handleCaptureWebcam}
-                className="flex-1 sm:flex-initial justify-center px-4 py-2.5 sm:py-2 rounded-xl argus-btn-primary text-xs flex items-center gap-1.5 cursor-pointer"
+                aria-pressed={searchMode === 'standard'}
+                onClick={() => {
+                  setSearchMode('standard');
+                  if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'standard');
+                }}
+                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                  searchMode === 'standard'
+                    ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-600 text-slate-950 font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
+                    : 'text-cyan-200/70 hover:text-white'
+                }`}
               >
-                <Camera className="w-3.5 h-3.5" />
-                <span>Сделать снимок</span>
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span>Обычный анализ</span>
               </button>
+
               <button
-                onClick={handleStopWebcam}
-                className="px-4 py-2.5 sm:py-2 rounded-xl bg-[#08182b] text-cyan-200 hover:text-white text-xs cursor-pointer border border-cyan-400/30"
+                aria-pressed={searchMode === 'database'}
+                onClick={() => {
+                  setSearchMode('database');
+                  if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'database');
+                }}
+                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                  searchMode === 'database'
+                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold shadow-[0_0_15px_rgba(14,165,233,0.4)]'
+                    : 'text-cyan-200/70 hover:text-white'
+                }`}
               >
-                Отмена
+                <Database className="w-3.5 h-3.5 shrink-0" />
+                <span>Pro анализ</span>
               </button>
             </div>
-          </div>
-        )}
 
-        {/* Error Banner */}
-        {errorMsg && (
-          <div className="mb-6 px-3.5 sm:px-4 py-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-100 text-xs flex items-center justify-between gap-3 shadow-lg shadow-rose-950/40">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-              <span className="break-words">{errorMsg}</span>
-            </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              {currentImage && (
+            <p className="text-xs text-cyan-200/70 mt-2 text-center px-2">
+              {searchMode === 'standard'
+                ? 'Оценим возраст и проверим, есть ли в кадре признаки курения или алкоголь.'
+                : 'Составим подробный отчёт. Для сверки с базой откройте «Управление базой».'}
+            </p>
+          </div>
+
+          {/* Webcam Capture */}
+          {webcamActive && (
+            <div className="mb-6 p-3 sm:p-4 rounded-2xl argus-card flex flex-col items-center">
+              <video
+                ref={videoRef}
+                className="rounded-xl border border-cyan-400/40 max-h-96 w-full object-cover bg-black"
+                autoPlay
+                muted
+                playsInline
+              />
+              <div className="flex gap-2 mt-3 w-full sm:w-auto justify-center">
                 <button
-                  onClick={() => handleProcessImage(currentImage)}
-                  className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-100 text-xs hover:bg-rose-500/30 cursor-pointer flex items-center gap-1"
+                  onClick={handleCaptureWebcam}
+                  className="flex-1 sm:flex-initial justify-center px-4 py-2.5 sm:py-2 rounded-xl argus-btn-primary text-xs flex items-center gap-1.5 cursor-pointer"
                 >
-                  <RefreshCw className="w-3 h-3" />
-                  <span>Повторить</span>
+                  <Camera className="w-3.5 h-3.5" />
+                  <span>Сделать снимок</span>
                 </button>
-              )}
-              <button
-                onClick={() => setErrorMsg(null)}
-                className="p-1 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 cursor-pointer transition-colors"
-                title="Закрыть уведомление"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
+                <button
+                  onClick={handleStopWebcam}
+                  className="px-4 py-2.5 sm:py-2 rounded-xl bg-[#08182b] text-cyan-200 hover:text-white text-xs cursor-pointer border border-cyan-400/30"
+                >
+                  Отмена
+                </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* STATE 1: Empty Upload Dropzone in New Logo Style */}
-        {!currentImage && !currentVideoUrl && !webcamActive && (
-          <div className="max-w-3xl mx-auto w-full space-y-5">
-            {/* Upload Dropzone */}
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragOver(true);
-              }}
-              onDragLeave={() => setIsDragOver(false)}
-              onDrop={handleDrop}
-              onClick={() => fileInputRef.current?.click()}
-              className={`rounded-2xl sm:rounded-3xl border-2 border-dashed p-5 sm:p-10 text-center transition-all flex flex-col items-center justify-center cursor-pointer ${
-                isDragOver
-                  ? 'border-cyan-400 bg-[#071930]/90 shadow-[0_0_35px_rgba(6,182,212,0.4)]'
-                  : 'border-cyan-500/35 bg-[#051121]/80 hover:bg-[#081a33]/90 hover:border-cyan-400/65 shadow-xl shadow-black/60'
-              }`}
-            >
-              <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-cyan-500/20 via-sky-500/20 to-blue-600/20 border border-cyan-400/40 flex items-center justify-center mb-3.5 sm:mb-4 text-cyan-300 shadow-[0_0_20px_rgba(6,182,212,0.25)]">
-                <Upload className="w-5 h-5 sm:w-6 sm:h-6" />
+          {/* Error Banner */}
+          {errorMsg && (
+            <div className="mb-6 px-3.5 sm:px-4 py-3 rounded-xl bg-rose-950/60 border border-rose-500/40 text-rose-100 text-xs flex items-center justify-between gap-3 shadow-lg shadow-rose-950/40">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span className="break-words">{errorMsg}</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {currentImage && (
+                  <button
+                    onClick={() => handleProcessImage(currentImage)}
+                    className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/40 text-rose-100 text-xs hover:bg-rose-500/30 cursor-pointer flex items-center gap-1"
+                  >
+                    <RefreshCw className="w-3 h-3" />
+                    <span>Повторить</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => setErrorMsg(null)}
+                  className="p-1 rounded-lg text-rose-300 hover:text-white hover:bg-rose-500/20 cursor-pointer transition-colors"
+                  title="Закрыть уведомление"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          {isHome && (
+            <div>
+              <div className="argus-upload" data-dragging={isDragOver}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragOver(true);
+                }}
+                onDragLeave={() => setIsDragOver(false)}
+                onDrop={handleDrop}
+              >
+                <button type="button" className="argus-drop" onClick={() => mediaInputRef.current?.click()}>
+                  <Upload size={30} aria-hidden="true" />
+                  <strong><span>Перетащите фото или видео</span><span>Выберите фото или видео</span></strong>
+                  <span>{extra?'Вставьте фото через Ctrl+V или выберите файл. Анализ начнётся сразу.':'Фото отправим на анализ сразу. Видео сначала откроется на вашем устройстве.'}</span>
+                </button>
+                <div className="argus-actions">
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-5 py-3 sm:py-2.5 rounded-xl argus-btn-primary text-xs transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Выбрать фото</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => videoInputRef.current?.click()}
+                    className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#08192e] hover:bg-[#0d2646] text-cyan-100 font-semibold text-xs border border-cyan-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(6,182,212,0.12)]"
+                  >
+                    <Film className="w-4 h-4 text-cyan-400" />
+                    <span>Загрузить видео</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleStartWebcam}
+                    className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#061426] hover:bg-[#0a203c] text-sky-200 font-semibold text-xs border border-sky-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(56,189,248,0.12)]"
+                  >
+                    <Camera className="w-4 h-4 text-sky-400" />
+                    <span>Камера</span>
+                  </button>
+                </div>
+
               </div>
 
-              <h2 className="text-base sm:text-xl font-bold text-white mb-1">
-                Загрузите фото для обработки или видео для просмотра
-              </h2>
-              <p className="text-xs text-cyan-200/70 max-w-md mb-5 sm:mb-6">
-                Фото можно выбрать для доступных функций приложения. Видео открывается локально в плеере браузера.
-              </p>
-
-              <div
-                className="flex flex-col sm:flex-row w-full sm:w-auto items-stretch sm:items-center justify-center gap-2.5 sm:gap-3"
+              {extra && config?.flags.background && <div className="lab">
+                {options.profile && <div className="actions">Профиль выбран для автоматической проверки<button onClick={()=>setOptions({})}>Отменить выбор</button></div>}
+                {config.flags.external && <details className="options"><summary>Открытые источники</summary>
+                  <input placeholder="Wikidata · Q42" value={options.qid||''} onChange={e=>setOptions({...options,qid:e.target.value})}/>
+                  <input placeholder="https://commons.wikimedia.org/wiki/File:…" value={options.file||''} onChange={e=>setOptions({...options,file:e.target.value})}/>
+                </details>}
+              </div>}
+              <input ref={mediaInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFileUpload} />
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
                 onClick={(e) => e.stopPropagation()}
-              >
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-5 py-3 sm:py-2.5 rounded-xl argus-btn-primary text-xs transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
-                >
-                  <Upload className="w-4 h-4" />
-                  <span>Выбрать фото</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => videoInputRef.current?.click()}
-                  className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#08192e] hover:bg-[#0d2646] text-cyan-100 font-semibold text-xs border border-cyan-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(6,182,212,0.12)]"
-                >
-                  <Film className="w-4 h-4 text-cyan-400" />
-                  <span>Загрузить видео</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={handleStartWebcam}
-                  className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#061426] hover:bg-[#0a203c] text-sky-200 font-semibold text-xs border border-sky-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(56,189,248,0.12)]"
-                >
-                  <Camera className="w-4 h-4 text-sky-400" />
-                  <span>Камера</span>
-                </button>
-              </div>
-
+                onChange={handleFileUpload}
+              />
+              <input
+                ref={videoInputRef}
+                type="file"
+                accept="video/mp4,video/webm,video/quicktime,video/*"
+                className="hidden"
+                onClick={(e) => e.stopPropagation()}
+                onChange={handleFileUpload}
+              />
             </div>
+          )}
 
-            {/* Hidden inputs live outside the dropzone: a programmatic input.click() bubbles,
-                and inside the dropzone it would re-trigger the photo picker instead of the video one. */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onClick={(e) => e.stopPropagation()}
-              onChange={handleFileUpload}
-            />
-            <input
-              ref={videoInputRef}
-              type="file"
-              accept="video/mp4,video/webm,video/quicktime,video/*"
-              className="hidden"
-              onClick={(e) => e.stopPropagation()}
-              onChange={handleFileUpload}
-            />
-          </div>
-        )}
+        </div>
 
         {/* Video preview + whole-video smoking analysis (remounts per file, so state resets automatically). */}
         {currentVideoUrl && (
@@ -1034,7 +950,7 @@ export default function App() {
                           : analysis.isSmokingOrVaping
                           ? 'Курение'
                           : 'Норма'
-                        : 'Анализ...'
+                        : isAnalyzing ? 'Анализ...' : 'Предпросмотр'
                     }
                     isViolation={Boolean(
                       analysis?.personDetected !== false &&
@@ -1156,7 +1072,7 @@ export default function App() {
                           {analysis.personDetected === false
                             ? 'Нет лица'
                             : analysis.isSmokingOrVaping || analysis.isHoldingAlcohol
-                            ? 'Нарушение'
+                            ? 'Проверить кадр'
                             : 'Норма'}
                         </span>
                         <div>
@@ -1221,13 +1137,13 @@ export default function App() {
                       {/* Smoking Block */}
                       <div className="p-4 rounded-xl argus-card space-y-1">
                         <div className="text-xs text-cyan-200/75 font-medium">
-                          Факт курения
+                          Признаки курения
                         </div>
                         <div className={`text-xl font-bold ${analysis.isSmokingOrVaping ? 'text-rose-400' : 'text-emerald-400'}`}>
                           {analysis.personDetected === false
                             ? 'Не обнаружен'
                             : analysis.isSmokingOrVaping
-                            ? 'Зафиксировано'
+                            ? 'Обнаружены'
                             : 'Не обнаружено'}
                         </div>
                         <div className="text-[11px] text-cyan-200/60 pt-0.5">
@@ -1260,6 +1176,10 @@ export default function App() {
                       </div>
                     </div>
 
+                    {extra&&config?.flags.background&&(analysis as any).lab&&<Verification
+                      key={(analysis as any).lab.id} lab={(analysis as any).lab} image={currentImage} token={token}
+                      options={options} elapsed={elapsed} repeat={()=>handleProcessImage(currentImage)}
+                      reset={handleReset} clear={handleReset}/>}
                     {/* Interactive Object Badges */}
                     {analysis.detectedObjects && analysis.detectedObjects.length > 0 && (
                       <div className="p-3 rounded-xl argus-card space-y-2">
@@ -2127,6 +2047,7 @@ export default function App() {
               </div>
 
               <form onSubmit={handleSubmitSharedRecord} className="space-y-3.5 text-xs">
+                {extra&&<label><input type="checkbox" required/> Получено разрешение на обработку данных и хранение снимка в базе заявок</label>}
                 <div>
                   <label className="text-cyan-200/80 block mb-1">
                     ФИО *
@@ -2203,78 +2124,11 @@ export default function App() {
           </div>
         )}
 
+        {config&&admin&&<LabAdmin token={token} setToken={setToken} options={options} setOptions={setOptions}
+          close={()=>openAdmin(false)} legacy={()=>{openAdmin(false);setIsPeopleListOpen(true)}}
+          load={(image:string)=>{openAdmin(false);handleReset();void handleProcessImage(image)}}/>}
         {/* REGISTERED PEOPLE LIST MODAL */}
         {isPeopleListOpen && <SharedDatabaseAdmin close={() => setIsPeopleListOpen(false)} />}
-        {false && isPeopleListOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
-            <div className="w-full max-w-md rounded-2xl argus-card p-5 max-h-[80vh] flex flex-col space-y-3">
-              <div className="flex items-center justify-between pb-2 border-b border-cyan-500/25 shrink-0">
-                <span className="text-sm font-semibold text-white">
-                  Реестр «Аргус» ({registeredPeople.length})
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => {
-                      setIsPeopleListOpen(false);
-                      handleOpenRegisterModal();
-                    }}
-                    className="text-xs argus-btn-primary px-2.5 py-1 rounded-lg cursor-pointer"
-                  >
-                    + Добавить
-                  </button>
-                  <button
-                    onClick={() => setIsPeopleListOpen(false)}
-                    className="text-cyan-200/70 hover:text-white cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="flex-1 overflow-y-auto space-y-2 text-xs pr-1">
-                {registeredPeople.length === 0 ? (
-                  <div className="p-6 text-center text-cyan-200/60">
-                    В базе пока нет записей
-                  </div>
-                ) : (
-                  registeredPeople.map((p) => (
-                    <div
-                      key={p.id}
-                      onClick={() => handleSelectRegisteredPerson(p)}
-                      className="p-2.5 rounded-xl bg-[#051121]/80 border border-cyan-400/25 hover:border-cyan-400/60 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-lg bg-[#08182b] border border-cyan-400/30 overflow-hidden shrink-0">
-                          {p.photoUrl ? (
-                            <img src={p.photoUrl} alt={p.fullName} className="w-full h-full object-cover" />
-                          ) : (
-                            <div className="w-full h-full flex items-center justify-center text-cyan-300">
-                              <User className="w-4 h-4" />
-                            </div>
-                          )}
-                        </div>
-                        <div>
-                          <div className="font-medium text-white">{p.fullName}</div>
-                          <div className="text-[11px] text-cyan-200/60 font-mono">
-                            {p.age} лет · {p.birthDate}
-                          </div>
-                        </div>
-                      </div>
-
-                      <button
-                        onClick={(e) => handleDeleteRegisteredPerson(p.id, e)}
-                        className="p-1.5 text-cyan-200/50 hover:text-rose-400 cursor-pointer"
-                        title="Удалить"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        )}
       </main>
 
       {/* Footer */}

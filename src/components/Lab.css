@@ -1,0 +1,220 @@
+.lab dl > div {
+  padding: 6px 0;
+}
+.lab dt {
+  color: #8ed5d7;
+  font-weight: 600;
+  font-size: 12px;
+}
+.lab dd,
+.lab li {
+  font-size: 13px;
+  margin: 3px 0;
+}
+.lab {
+  color: #e4f6fd;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.lab.pane,
+.lab.console {
+  background: linear-gradient(145deg, #102b3b, #061725);
+  border: 1px solid #74c6df40;
+  border-radius: 20px;
+  padding: clamp(14px, 2vw, 24px);
+  box-shadow: 0 12px 40px #01081138;
+}
+.lab.console {
+  width: min(900px, 96vw);
+  margin: auto;
+  max-height: 90dvh;
+  overflow: auto;
+  scrollbar-color: #25515f #0b2133;
+}
+.lab.console::backdrop {
+  background: #010810cf;
+  backdrop-filter: blur(8px);
+}
+.lab :is(h2, h3, .line, .actions, nav, summary, label, button, .stats) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.lab h2,
+.lab h3 {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #f3fcff;
+}
+.lab h2 {
+  font-size: clamp(17px, 2vw, 23px);
+}
+.lab h3 {
+  font-size: 17px;
+  margin: 12px 0;
+}
+.lab .line {
+  justify-content: space-between;
+}
+.lab .actions,
+.lab nav,
+.lab .stats {
+  flex-wrap: wrap;
+  margin-block: 12px;
+}
+.lab .stats > div {
+  background: #071d2c;
+  border: 1px solid #91ddef2e;
+  border-radius: 14px;
+  flex: auto;
+  padding: 16px;
+}
+.lab strong {
+  display: block;
+  color: #9ce7d1;
+  font-size: 25px;
+}
+.lab p {
+  margin-block: 8px;
+  color: #b5cfdf;
+}
+.lab [role='alert'],
+.lab .notice {
+  position: sticky;
+  bottom: 0;
+  background: #351826;
+  color: #ffced8;
+  padding: 12px;
+  border-radius: 12px;
+}
+.lab .notice {
+  color: #a7fce0;
+  background: #0e4138;
+}
+.lab label {
+  margin-block: 9px;
+  cursor: pointer;
+}
+.lab button,
+.lab input:not([type='checkbox']),
+.lab select {
+  max-width: 100%;
+  min-width: 0;
+  border: 1px solid #91ddef40;
+  border-radius: 10px;
+  padding: 9px 12px;
+  background: #0b2335;
+  color: #e3f7ff;
+  font-size: 13px;
+}
+.lab :is(button, input[type='checkbox'], select, summary) {
+  cursor: pointer;
+}
+.lab input[type='checkbox'] {
+  accent-color: #86ecd1;
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.lab input[type='number'] {
+  max-width: 105px;
+}
+.lab button {
+  font-weight: 600;
+  transition: background 0.16s;
+}
+.lab button:not(:disabled):hover,
+.lab summary:hover {
+  background: #194459;
+}
+.lab button.accent,
+.lab button[aria-pressed='true'],
+.lab button.accent:hover {
+  background: #99e6cd;
+  color: #022d28;
+}
+.lab button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lab form,
+.lab article,
+.lab pre {
+  border: 1px solid #8cdfef20;
+  background: #05131f80;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 10px 0;
+}
+.lab pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+.lab form > button {
+  margin-top: 10px;
+}
+.lab details {
+  border-top: 1px solid #74c6df27;
+  padding: 6px 0;
+}
+.lab summary {
+  padding: 7px 4px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.lab summary span {
+  margin-left: auto;
+  text-align: right;
+  color: #adcbd8;
+}
+.lab summary span[data-ok='true'] {
+  color: #87e8c2;
+}
+.lab summary svg {
+  flex: none;
+  color: #72ddf0;
+}
+.lab progress {
+  width: 100%;
+  height: 8px;
+  accent-color: #7be4bf;
+  margin: 12px 0;
+}
+.lab .options {
+  color: #abddde;
+  font-size: 13px;
+  padding: 6px 0;
+}
+.lab .options input:not([type='checkbox']) {
+  width: 100%;
+  margin-block: 5px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .lab.verification,
+  .lab details[open] p {
+    animation: argus-in 0.28s ease-out;
+  }
+  @keyframes argus-in {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
+}
+@media (max-width: 600px) {
+  .lab summary {
+    font-size: 12px;
+  }
+  .lab nav button {
+    padding: 7px;
+  }
+  .lab.console {
+    padding: 12px;
+  }
+  .lab .actions input {
+    width: 100%;
+  }
+}
