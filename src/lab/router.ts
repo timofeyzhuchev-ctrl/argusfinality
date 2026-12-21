@@ -93,12 +93,25 @@ const handle =
 export async function attach(app: express.Express) {
   if (!process.env.ADMIN_API_TOKEN) process.env.ADMIN_API_TOKEN = adminToken;
   let connected = false;
-  try {
-    await init();
-    connected = true;
-  } catch {
-    console.error('ARGUS verification database offline');
+  let closed = false, attempts = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  async function connect() {
+    try {
+      await init();
+      connected = true;
+      console.info('ARGUS verification database ready');
+    } catch (e: any) {
+      const code = /^[A-Z0-9_]{4,32}$/.test(e?.code) ? e.code :
+        /timeout/i.test(e?.message) ? 'TIMEOUT' : 'UNAVAILABLE';
+      console.error('ARGUS verification database offline:', code);
+      if (!closed && !local) {
+        retry = setTimeout(connect, Math.min(300000, 5000 * 2 ** attempts++));
+        retry.unref();
+      }
+    }
   }
+  if (local) await connect();
+  else void connect();
   writeFileSync(runtime + '/server.pid', String(process.pid));
   const r = express.Router();
   app.use(['/api/lab', '/api/analyze'], limit);
@@ -464,5 +477,9 @@ export async function attach(app: express.Express) {
     };
     next();
   });
-  return closeDb;
+  return () => {
+    closed = true;
+    clearTimeout(retry);
+    return closeDb();
+  };
 }

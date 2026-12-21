@@ -53,7 +53,7 @@ const pool = url
   ? new pg.Pool({
       connectionString: url,
       max: 5,
-      connectionTimeoutMillis: 3000,
+      connectionTimeoutMillis: 10000,
       statement_timeout: 8000,
     })
   : undefined;
