@@ -42,6 +42,20 @@ async function ready(): Promise<pg.Pool> {
   return db;
 }
 
+export async function checkSharedDatabase() {
+  const client = await (await ready()).connect();
+  try {
+    await client.query('BEGIN');
+    await client.query('CREATE TEMP TABLE argus_read_write_test (ok boolean) ON COMMIT DROP');
+    await client.query('INSERT INTO argus_read_write_test VALUES (true)');
+    const result = await client.query('SELECT ok FROM argus_read_write_test');
+    if(result.rows[0]?.ok !== true) throw Error('Read failed');
+    await client.query('SELECT id FROM argus_shared_records LIMIT 0');
+  } finally {
+    try { await client.query('ROLLBACK'); } finally { client.release(); }
+  }
+}
+
 function requireAdmin(req: Request, res: Response, next: NextFunction) {
   const configured = process.env.ADMIN_API_TOKEN || '';
   const supplied = req.get('authorization')?.replace(/^Bearer /i, '') || '';

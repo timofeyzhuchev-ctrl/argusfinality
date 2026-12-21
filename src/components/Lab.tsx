@@ -15,6 +15,9 @@ import {
 } from 'lucide-react';
 import './Lab.css';
 export const names: Record<string, string> = {
+  portrait: 'OpenCV · анализ лица',
+  compreface: 'CompreFace',
+  collection: 'AWS · поиск в коллекции',
   database: 'ARGUS Database',
   archive: 'ARGUS Archive',
   library: 'Photo Library',
@@ -24,6 +27,9 @@ export const names: Record<string, string> = {
   commons: 'Wikimedia Commons',
 };
 const icons: Record<string, any> = {
+  portrait: ScanFace,
+  compreface: ScanFace,
+  collection: Database,
   database: Database,
   archive: History,
   library: Images,
@@ -185,14 +191,21 @@ export function Verification({
       <div className="line">
         <h2>Дополнительная проверка</h2>
         <span>
-          {done} из {rows.length}
+          {rows.length
+            ? done + ' из ' + rows.length
+            : job?.done
+              ? 'Нет проверок'
+              : 'Запуск…'}
         </span>
       </div>
-      <progress max={rows.length || 1} value={done} />
+      {rows.length > 0 && <progress max={rows.length} value={done} />}
+      {job?.done && !rows.length && (
+        <p>Нет доступных источников для этого снимка.</p>
+      )}
       {rows.map((v) => {
         const Icon = icons[v.source] || Database;
         return (
-          <details key={v.source}>
+          <details key={v.source} open={v.done && !token}>
             <summary>
               <Icon size={16} />
               <b>{names[v.source]}</b>

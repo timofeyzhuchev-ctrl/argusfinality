@@ -183,17 +183,46 @@ test('isolated PostgreSQL + independent checks', async (t) => {
       await ok('verify/' + id + '/forget', {});
       assert.equal((await req('verify/' + id)).status, 404);
     });
+    await t.test('guest lookup isolates the registry and sends no pixels to metadata sources',async()=>{
+      const saved={...providers};
+      try {
+        await ok('sources/commons',{enabled:true,priority:7,timeout_ms:2000});
+        let hits=0;
+        providers.wikidata=async c=>{
+          assert.equal(c.image.length,0);
+          hits++;
+          return {text:'test',details:{Портрет:'https://commons.wikimedia.org/wiki/File:Example.jpg'}};
+        };
+        providers.commons=async c=>{
+          assert.equal(c.image.length,0);
+          assert.equal(c.file,'https://commons.wikimedia.org/wiki/File:Example.jpg');
+          return {text:'metadata'};
+        };
+        const i=remember(image,{detectedObjects:[]},9);
+        await ok('verify/'+i+'/start',{image,qid:'Q42',profile,store:true},'');
+        const guest=await until(i);
+        assert.deepEqual(guest.rows.map(r=>r.source).sort(),['commons','portrait','wikidata']);
+        assert.equal(hits,1);
+        assert.equal(guest.rows.find(r=>r.source==='commons').status,'Проверка завершена');
+        assert.equal((await sql('SELECT id FROM argus_lab.analysis_history WHERE id=$1',[i])).length,0);
+        assert.equal((await req('report/'+i,null,'')).status,200);
+        providers.portrait=async c=>({text:c.image.equals(raw)?'full frame':'wrong image'});
+        const normal=remember(image,{detectedObjects:[]},1);
+        await ok('verify/'+normal+'/start',{image},'');
+        const result=await until(normal);
+        assert.equal(result.rows.length,1);
+        assert.equal(result.rows[0].text,'full frame');
+      } finally {Object.assign(providers,saved);}
+    });
     await t.test(
       'disabled DB and aborted network do not affect summary',
       async () => {
         await ok('flags', { database: false, external: false });
         const i = remember(image, { detectedObjects: [] }, 22);
         await ok('verify/' + i + '/start', { image }, '');
-        assert(
-          (await until(i)).rows.every(
-            (r) => r.status === 'Источник не подключён',
-          ),
-        );
+        const guest=await until(i);
+        assert.deepEqual(guest.rows.map(r=>r.source),['portrait']);
+        assert.equal(guest.rows[0].done,true);
         await ok('flags', { database: true });
       },
     );

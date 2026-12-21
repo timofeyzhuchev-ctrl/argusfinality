@@ -3,10 +3,17 @@ import { sql, transaction, flags, hash } from './db';
 import { database } from './sources/database';
 import { library } from './sources/library';
 import { archive } from './sources/archive';
-import { aws } from './sources/aws';
+import { aws, awsReady } from './sources/aws';
 import { celebrity } from './sources/celebrity';
 import { wikidata } from './sources/wikidata';
 import { commons } from './sources/commons';
+import { portrait, compareReference } from './sources/portrait';
+import {
+  approvedDemo,
+  collection,
+  compreface,
+  comprefaceUrl,
+} from './sources/faceSearch';
 import { type Source, skip, noConsent, offline } from './sources/types';
 export const providers: Record<string, Source> = {
   database,
@@ -16,6 +23,9 @@ export const providers: Record<string, Source> = {
   celebrity,
   wikidata,
   commons,
+  portrait,
+  collection,
+  compreface,
 };
 const internal = ['database', 'archive', 'library'];
 const cloud = ['aws', 'celebrity'];
@@ -98,7 +108,7 @@ export function stop(j: Job) {
 const fallback = () =>
   Object.keys(providers).map((id) => ({
     id,
-    enabled: internal.includes(id),
+    enabled: internal.includes(id) || id === 'portrait',
     timeout_ms: 15000,
   }));
 async function config() {
@@ -124,7 +134,45 @@ export async function run(j: Job, input: any, owner?: string) {
       : undefined;
   if (j.profile && j.profile !== profile) throw Error('profile');
   j.profile = profile;
-  const sources = await config();
+  const available = await config();
+  const enabled = (name: string) =>
+    flags.external && available.some((s) => s.id === name && s.enabled);
+  const image = Buffer.from(String(input.image).split(',')[1] || '', 'base64');
+  const qid =
+    typeof input.qid === 'string' && /^Q[1-9]\d{0,10}$/.test(input.qid.trim())
+      ? input.qid.trim()
+      : undefined;
+  const file =
+    typeof input.file === 'string' && input.file.trim()
+      ? input.file.trim()
+      : undefined;
+  const useWiki = enabled('wikidata') && !!qid;
+  const useFile = enabled('commons') && !!(file || useWiki);
+  const sources = available.filter((s) => {
+    if (s.id === 'portrait')
+      return (
+        s.enabled &&
+        flags.checks &&
+        (process.env.ARGUS_FACE_MATCH_ENABLED === 'true' ||
+          process.env.ARGUS_LAB === '1') &&
+        !profile
+      );
+    if (s.id === 'compreface' || s.id === 'collection')
+      return (
+        enabled(s.id) &&
+        flags.checks &&
+        approvedDemo(image, s.id) &&
+        (s.id === 'collection'
+          ? awsReady() && !!process.env.ARGUS_AWS_COLLECTION
+          : !!comprefaceUrl())
+      );
+    if (profile) return true;
+    if (s.id === 'celebrity')
+      return (
+        enabled(s.id) && flags.checks && awsReady() && approvedDemo(image, s.id)
+      );
+    return (s.id === 'commons' && useFile) || (s.id === 'wikidata' && useWiki);
+  });
   if (ctl.signal.aborted) return;
   const ids = Array.isArray(input.retry) ? input.retry : undefined;
   const rows = sources.map(
@@ -160,10 +208,47 @@ export async function run(j: Job, input: any, owner?: string) {
     }
   }
   if (ctl.signal.aborted) return;
-  const image = Buffer.from(String(input.image).split(',')[1] || '', 'base64');
+  const ctx = {
+    signal: ctl.signal,
+    image: Buffer.alloc(0),
+    primary: null,
+    allowed: async () => false,
+    qid,
+    file,
+  };
+  let card: ReturnType<Source> | undefined,
+    metadata: ReturnType<Source> | undefined;
+  const wikiCard = () =>
+    (card ??= providers.wikidata({
+      ...ctx,
+      signal: AbortSignal.any([
+        ctl.signal,
+        AbortSignal.timeout(
+          available.find((s) => s.id === 'wikidata')?.timeout_ms || 15000,
+        ),
+      ]),
+    }));
+  const reference = (): ReturnType<Source> =>
+    (metadata ??= (async () => {
+      const url = file || (useWiki && (await wikiCard()).details?.Портрет);
+      if (!url) return skip('Нет портрета в карточке', 'Недостаточно данных');
+      return providers.commons({
+        ...ctx,
+        file: url,
+        signal: AbortSignal.any([
+          ctl.signal,
+          AbortSignal.timeout(
+            available.find((s) => s.id === 'commons')?.timeout_ms || 15000,
+          ),
+        ]),
+      });
+    })());
   async function execute(s: any, row: any, signal: AbortSignal) {
     const id = s.id;
-    if (!s.enabled || (!flags.external && !internal.includes(id)))
+    if (
+      !s.enabled ||
+      (!flags.external && !internal.includes(id) && id !== 'portrait')
+    )
       return offline();
     if (internal.includes(id) || id === 'aws') {
       if (!flags.database) return offline();
@@ -181,11 +266,8 @@ export async function run(j: Job, input: any, owner?: string) {
     if (cloud.includes(id) && !flags.checks) return noConsent();
     if (id === 'aws' && !(await allowed(profile!, 'comparison')))
       return noConsent();
-    if (id === 'celebrity' && !owner)
-      return skip('Доступно оператору', 'Требуется авторизация');
-    if (id === 'wikidata' && !input.qid)
-      return skip('Нет подтверждённого идентификатора');
-    if (id === 'commons' && !input.file) return skip('Нет ссылки на файл');
+    if (id === 'wikidata' && !useWiki) return skip('Нет идентификатора');
+    if (id === 'commons' && !useFile) return skip('Нет ссылки на портрет');
     row.status =
       id === 'library'
         ? 'Анализ фотографии'
@@ -193,11 +275,22 @@ export async function run(j: Job, input: any, owner?: string) {
           ? 'Проверка'
           : 'Подключение';
     if (flags.database)
-      await sql(
+      void sql(
         'UPDATE argus_lab.data_sources SET requests=requests+1 WHERE id=$1',
         [id],
       ).catch(() => {});
     signal.throwIfAborted();
+    if (id === 'wikidata') {
+      const info = await wikiCard();
+      return info.status
+        ? info
+        : { ...info, text: 'Выбранная карточка · ' + info.text };
+    }
+    if (id === 'commons') return reference();
+    if (id === 'portrait' && useFile) {
+      const info = await reference();
+      return compareReference(image, info.details?.Портрет, signal);
+    }
     return providers[id]({
       signal,
       primary: j.primary,
@@ -205,7 +298,9 @@ export async function run(j: Job, input: any, owner?: string) {
       profile,
       qid: input.qid,
       file: input.file,
-      demo: id === 'celebrity' && !!owner,
+      demo:
+        ['celebrity', 'collection', 'compreface'].includes(id) &&
+        approvedDemo(image, id),
       allowed: (scope) =>
         profile ? allowed(profile, scope) : Promise.resolve(false),
     });
@@ -265,7 +360,14 @@ export async function run(j: Job, input: any, owner?: string) {
           );
           await q(
             'INSERT INTO argus_lab.verifications(task,details) VALUES($1,$2)',
-            [r.id, JSON.stringify(r)],
+            [
+              r.id,
+              JSON.stringify(
+                internal.includes(s.id)
+                  ? r
+                  : { source: s.id, status: r.status, ms: r.ms, done: true },
+              ),
+            ],
           );
         }).catch(() => {});
     }),

@@ -33,6 +33,9 @@ import {
 } from './jobs';
 import { awsReady } from './sources/aws';
 import { pdf } from './report';
+import { comprefaceUrl } from './sources/faceSearch';
+import { checkSharedDatabase } from '../server/sharedDatabase';
+import { extractFaceEmbedding } from '../server/faceEngine';
 
 const uuid = (id: unknown) =>
   typeof id === 'string' &&
@@ -93,16 +96,81 @@ const handle =
 export async function attach(app: express.Express) {
   if (!process.env.ADMIN_API_TOKEN) process.env.ADMIN_API_TOKEN = adminToken;
   let connected = false;
-  let closed = false, attempts = 0;
+  const checks: Record<string, string> = {};
+  function probe(name: string, check: () => Promise<unknown>) {
+    checks[name] = 'checking';
+    void check().then(
+      () => {
+        checks[name] = 'ok';
+      },
+      (e) => {
+        checks[name] = 'unavailable';
+        console.warn(
+          'ARGUS check failed',
+          name,
+          /^wiki \d{3}$/.test(e?.message) ? e.message : 'unavailable',
+        );
+      },
+    );
+  }
+  let closed = false,
+    attempts = 0;
   let retry: ReturnType<typeof setTimeout> | undefined;
   async function connect() {
     try {
       await init();
       connected = true;
       console.info('ARGUS verification database ready');
+      if (
+        !local &&
+        process.env.RENDER_SERVICE_ID &&
+        process.env.ARGUS_LAB !== '1'
+      ) {
+        probe('registry', checkSharedDatabase);
+        const enabled = await sql(
+          'SELECT id FROM argus_lab.data_sources WHERE enabled',
+        );
+        if (
+          flags.checks &&
+          process.env.ARGUS_FACE_MATCH_ENABLED === 'true' &&
+          enabled.some((s) => s.id === 'portrait')
+        )
+          probe('portrait', async () => {
+            const buffer = await sharp({
+              create: {
+                width: 160,
+                height: 160,
+                channels: 3,
+                background: '#345678',
+              },
+            })
+              .jpeg()
+              .toBuffer();
+            if ((await extractFaceEmbedding(buffer)).status !== 'no_face')
+              throw Error('OpenCV');
+          });
+        if (flags.external)
+          for (const name of ['commons', 'wikidata']) {
+            if (enabled.some((s) => s.id === name))
+              probe(name, async () => {
+                const result = await providers[name]({
+                  image: Buffer.alloc(0),
+                  primary: null,
+                  allowed: async () => false,
+                  qid: 'Q42',
+                  file: 'https://commons.wikimedia.org/wiki/File:Example.jpg',
+                  signal: AbortSignal.timeout(15000),
+                });
+                if (!result.details || result.status) throw Error(name);
+              });
+          }
+      }
     } catch (e: any) {
-      const code = /^[A-Z0-9_]{4,32}$/.test(e?.code) ? e.code :
-        /timeout/i.test(e?.message) ? 'TIMEOUT' : 'UNAVAILABLE';
+      const code = /^[A-Z0-9_]{4,32}$/.test(e?.code)
+        ? e.code
+        : /timeout/i.test(e?.message)
+          ? 'TIMEOUT'
+          : 'UNAVAILABLE';
       console.error('ARGUS verification database offline:', code);
       if (!closed && !local) {
         retry = setTimeout(connect, Math.min(300000, 5000 * 2 ** attempts++));
@@ -126,7 +194,14 @@ export async function attach(app: express.Express) {
   }
   app.use('/api/lab', express.json({ limit: '17mb' }), r);
   r.get('/config', (_req, res) => {
-    res.json({ flags, connected, embedded: !!local, paid: awsReady(), automatic: true });
+    res.json({
+      flags,
+      connected,
+      embedded: !!local,
+      paid: awsReady(),
+      automatic: true,
+      startup: checks,
+    });
   });
   r.post(
     '/verify/:id/:action',
@@ -373,7 +448,16 @@ export async function attach(app: express.Express) {
       const name = String(req.params.name);
       if (!Object.hasOwn(providers, name)) return bad(res);
       let message = '';
-      if (['aws', 'celebrity'].includes(name))
+      if (name === 'compreface')
+        message = comprefaceUrl()
+          ? 'Указаны сервер и ключ. Фото не отправлялось.'
+          : 'Укажите COMPREFACE_URL и COMPREFACE_API_KEY';
+      else if (name === 'portrait')
+        message =
+          checks.portrait === 'ok'
+            ? 'OpenCV готов'
+            : 'Проверьте установку OpenCV и моделей';
+      else if (['aws', 'celebrity', 'collection'].includes(name))
         message = awsReady()
           ? 'Ключи указаны. Платная проверка не выполнялась.'
           : 'Нет ключей или разрешения на расходы';

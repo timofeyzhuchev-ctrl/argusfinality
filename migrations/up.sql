@@ -34,3 +34,6 @@ CREATE INDEX IF NOT EXISTS task_idx ON argus_lab.background_tasks(analysis);
 CREATE INDEX IF NOT EXISTS detection_idx ON argus_lab.detections(analysis);
 INSERT INTO argus_lab.data_sources(id,enabled,priority) VALUES
  ('database',true,1),('archive',true,2),('library',true,3),('aws',false,4),('celebrity',false,5),('wikidata',false,6),('commons',false,7) ON CONFLICT DO NOTHING;
+INSERT INTO argus_lab.data_sources(id,enabled,priority,timeout_ms) VALUES
+ ('portrait',true,8,45000),('compreface',true,9,18000),('collection',true,10,18000)
+ ON CONFLICT DO NOTHING;

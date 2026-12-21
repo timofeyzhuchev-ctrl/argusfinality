@@ -20,6 +20,7 @@ export const commons: Source = async (c) => {
     titles: file,
     prop: 'imageinfo',
     iiprop: 'url|timestamp|extmetadata',
+    iiurlwidth:'960',
   }).toString();
   const data = (await read(url, c.signal)).query?.pages?.[0]?.imageinfo?.[0];
   if (!data) return skip('Файл не найден', 'Недостаточно данных');
@@ -36,6 +37,7 @@ export const commons: Source = async (c) => {
       Описание: plain('ImageDescription'),
       Источник: plain('Credit'),
       Оригинал: data.url,
+      Портрет: data.thumburl || data.url,
     },
   };
 };

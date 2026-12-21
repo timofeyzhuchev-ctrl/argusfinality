@@ -713,7 +713,7 @@ export default function App() {
             <p className="text-xs text-cyan-200/70 mt-2 text-center px-2">
               {searchMode === 'standard'
                 ? 'Оценим возраст и проверим, есть ли в кадре признаки курения или алкоголь.'
-                : 'Составим подробный отчёт. Для сверки с базой откройте «Управление базой».'}
+                : 'Сначала покажем основной результат, затем автоматически запустим доступные проверки.'}
             </p>
           </div>
 
@@ -821,7 +821,8 @@ export default function App() {
 
               {extra && config?.flags.background && <div className="lab">
                 {options.profile && <div className="actions">Профиль выбран для автоматической проверки<button onClick={()=>setOptions({})}>Отменить выбор</button></div>}
-                {config.flags.external && <details className="options"><summary>Открытые источники</summary>
+                {config.flags.external && <details className="options"><summary>Сравнить с портретом · необязательно</summary>
+                  <p>Перед загрузкой укажите ID публичной личности в Wikidata или ссылку на её портрет в Commons. Сравнение пройдёт на сервере ARGUS. Ссылка на файл имеет приоритет.</p>
                   <input placeholder="Wikidata · Q42" value={options.qid||''} onChange={e=>setOptions({...options,qid:e.target.value})}/>
                   <input placeholder="https://commons.wikimedia.org/wiki/File:…" value={options.file||''} onChange={e=>setOptions({...options,file:e.target.value})}/>
                 </details>}
@@ -1298,8 +1299,8 @@ export default function App() {
                                       {analysis.personDetected === false
                                         ? 'Нет человека в кадре'
                                         : isIdentified
-                                        ? 'Личность подтверждена (100%)'
-                                        : 'Сверка доступна администратору'}
+                                        ? 'Похожая запись'
+                                        : 'Без автоматической записи'}
                                     </span>
                                   </div>
 
@@ -1308,24 +1309,24 @@ export default function App() {
                                       ? 'Человек в кадре не обнаружен'
                                       : isIdentified
                                       ? analysis.safeCityBiometrics.fullName
-                                      : 'Сверка лица с базой «Аргус»'}
+                                      : 'Реестр «Аргус»'}
                                   </div>
 
                                   <p className="text-cyan-100/75 text-xs leading-relaxed">
                                     {analysis.personDetected === false
                                       ? 'Нейросеть не обнаружила человека или лица в кадре. Загрузите снимок с человеком или выберите другой кадр видео.'
                                       : isIdentified
-                                      ? 'Запись в базе биометрии «Аргус» верифицирована. Кандидат привязан к локальному контуру идентификации.'
-                                      : 'Откройте управление базой, чтобы сравнить фото с одобренными записями.'}
+                                      ? 'Проверьте соответствие вручную. Сходство лица не доказывает личность.'
+                                      : 'В реестр попадают только заявки пользователей после одобрения. Результаты внешних проверок сюда не добавляются.'}
                                   </p>
                                 </div>
 
                                 {!isIdentified ? (
                                   <div className="flex flex-col sm:items-end gap-2 shrink-0">
-                                    <button onClick={() => setIsPeopleListOpen(true)}
+                                    {token && <button onClick={() => setIsPeopleListOpen(true)}
                                       className="px-3 py-2 rounded-xl argus-btn-primary text-xs flex justify-center items-center gap-1.5 cursor-pointer">
                                       <Database className="w-3.5 h-3.5" /> Сверить в панели
-                                    </button>
+                                    </button>}
                                     <button onClick={() => handleOpenRegisterModal(currentImage || undefined)}
                                       className="px-3 py-2 rounded-lg border border-cyan-400/30 text-cyan-100 text-xs flex justify-center items-center gap-1.5 cursor-pointer">
                                       <UserPlus className="w-3.5 h-3.5" /> Внести в базу
@@ -1478,7 +1479,7 @@ export default function App() {
                               )}
 
                             {/* 5. Full Russian Databases Verification Results */}
-                            {analysis.safeCityBiometrics.databases &&
+                            {token && analysis.safeCityBiometrics.databases &&
                               analysis.safeCityBiometrics.databases.length > 0 && (
                                 <div className="space-y-2">
                                   <div className="flex items-center justify-between px-1 text-[11px] text-cyan-200/75">

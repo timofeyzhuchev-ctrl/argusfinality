@@ -7,6 +7,8 @@ export async function read(url: URL, signal: AbortSignal) {
     redirect: 'error',
     signal,
   });
-  if (!res.ok) throw Error('wiki');
-  return res.json();
+  if (!res.ok) throw Error('wiki ' + res.status);
+  const data = await res.json();
+  if (data?.error) throw Error('wiki API');
+  return data;
 }

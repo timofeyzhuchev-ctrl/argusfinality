@@ -110,11 +110,33 @@ export async function migrate(mode = 'up') {
     } catch (error) {
       await c.query('ROLLBACK');
       throw error;
-    } finally { c.release(); }
+    } finally {
+      c.release();
+    }
   }
 }
 export async function init() {
   await migrate();
+  if (
+    !local &&
+    process.env.RENDER_SERVICE_ID &&
+    process.env.ARGUS_LAB !== '1'
+  ) {
+    await transaction(async (q) => {
+      const first = await q(
+        "INSERT INTO argus_lab.settings VALUES('public_sources_v1','true') ON CONFLICT DO NOTHING RETURNING id",
+      );
+      if (first.length) {
+        await q(
+          "INSERT INTO argus_lab.settings VALUES('flags',$1) ON CONFLICT DO NOTHING",
+          [JSON.stringify({ ...flags, external: true })],
+        );
+        await q(
+          "UPDATE argus_lab.data_sources SET enabled=true WHERE id IN ('commons','wikidata')",
+        );
+      }
+    });
+  }
   await sql(
     "UPDATE argus_lab.background_tasks SET status='Прервано перезапуском' WHERE status IN ('Ожидание','Обработка','Проверка','Анализ фотографии','Подключение')",
   );
