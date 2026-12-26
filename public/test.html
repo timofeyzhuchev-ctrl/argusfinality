@@ -4,6 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#06141e">
+<script>
+if (new URLSearchParams(location.search).get('lite') !== '1') location.replace('/?photos=1');
+</script>
 <title>Тестовая проверка · Аргус</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#0d3340,transparent 65%),#06141e;color:#f0f8fd;min-height:100vh;font:16px/1.5 system-ui,sans-serif}
