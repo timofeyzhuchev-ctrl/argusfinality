@@ -1,7 +1,7 @@
 // Проект «Аргус» — основной интерфейс мониторинга
 import React, { useState, useRef, useEffect, useLayoutEffect } from 'react';
 import {
-  Upload,
+  ChevronDown,
   Camera,
   RotateCcw,
   Shield,
@@ -34,7 +34,6 @@ import {
   ZoomOut,
   RefreshCw,
   FileImage,
-  Film,
   Wine,
   Eye,
   EyeOff,
@@ -45,7 +44,9 @@ import { ImageHudViewer } from './components/ImageHudViewer';
 import { VideoAnalysisPanel } from './components/VideoAnalysisPanel';
 import { SharedDatabaseAdmin } from './components/SharedDatabaseAdmin';
 import { WinterSeason } from './components/WinterSeason';
+import { MediaUpload } from './components/MediaUpload';
 import './ProjectHeader.css';
+import './Home.css';
 import {Verification,LabAdmin,api} from './components/Lab';
 
 export interface ImageMetaData {
@@ -74,7 +75,6 @@ export default function App() {
   const [analysis, setAnalysis] = useState<ArgusAnalysisResponse | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [webcamActive, setWebcamActive] = useState<boolean>(false);
-  const [isDragOver, setIsDragOver] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Mode Switcher: 'standard' vs 'database'
@@ -105,9 +105,7 @@ export default function App() {
   const [regPhoto, setRegPhoto] = useState<string>('');
   const [mediaStream, setMediaStream] = useState<MediaStream | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaInputRef = useRef<HTMLInputElement>(null);
-  const videoInputRef = useRef<HTMLInputElement>(null);
   const regFileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -453,13 +451,6 @@ export default function App() {
     input.value = '';
   };
 
-  const handleDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    const file = e.dataTransfer.files?.[0];
-    if (file) handleSelectedFile(file);
-  };
-
   const handleStartWebcam = async () => {
     setErrorMsg(null);
 
@@ -551,12 +542,6 @@ export default function App() {
     setZoomLevel(1);
     setIsPhotoVisible(true);
     setHoveredBoxIndex(null);
-    if (fileInputRef.current) {
-      fileInputRef.current.value = '';
-    }
-    if (videoInputRef.current) {
-      videoInputRef.current.value = '';
-    }
   };
 
   const isIdentified = Boolean(
@@ -663,9 +648,7 @@ export default function App() {
 
       {/* Main Container */}
       <main style={{ marginTop: headerHeight }} className={isHome ? "argus-home" : "flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 py-4 sm:py-8 flex flex-col justify-center"}>
-        {isHome && <WinterSeason />}
         <div className={isHome ? "argus-workspace" : "contents"}>
-          {isHome && <h2>Анализ фото и видео</h2>}
           {/* Success Alert */}
           {registrationSuccessMsg && (
             <div className="mb-4 px-4 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-400/40 text-emerald-200 text-xs flex items-center gap-2 shadow-lg shadow-emerald-950/30">
@@ -674,47 +657,52 @@ export default function App() {
             </div>
           )}
 
-          {/* Mode Switcher */}
-          <div className="argus-modes flex flex-col items-center justify-center mb-5 sm:mb-6">
-            <div className="p-1 rounded-2xl bg-[#061426]/90 border border-cyan-400/30 flex w-full sm:w-auto sm:inline-flex shadow-lg shadow-cyan-950/40">
-              <button
-                aria-pressed={searchMode === 'standard'}
-                onClick={() => {
-                  setSearchMode('standard');
-                  if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'standard');
-                }}
-                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  searchMode === 'standard'
-                    ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-600 text-slate-950 font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
-                    : 'text-cyan-200/70 hover:text-white'
-                }`}
-              >
-                <Zap className="w-3.5 h-3.5 shrink-0" />
-                <span>Обычный анализ</span>
-              </button>
+          <div className={isHome ? "argus-home-heading" : "contents"}>
+            {isHome && <h1>Анализ фото и видео</h1>}
+            {/* Mode Switcher */}
+            <div className="argus-modes flex flex-col items-center justify-center mb-5 sm:mb-6">
+              <div role="group" aria-label="Режим анализа" className="p-1 rounded-2xl bg-[#061426]/90 border border-cyan-400/30 flex w-full sm:w-auto sm:inline-flex shadow-lg shadow-cyan-950/40">
+                <button
+                  title="Оценка возраста и проверка признаков курения и алкоголя"
+                  aria-pressed={searchMode === 'standard'}
+                  onClick={() => {
+                    setSearchMode('standard');
+                    if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'standard');
+                  }}
+                  className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    searchMode === 'standard'
+                      ? 'bg-gradient-to-r from-cyan-400 via-sky-400 to-blue-600 text-slate-950 font-bold shadow-[0_0_15px_rgba(6,182,212,0.4)]'
+                      : 'text-cyan-200/70 hover:text-white'
+                  }`}
+                >
+                  <Zap className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isHome ? 'Обычный' : 'Обычный анализ'}</span>
+                </button>
 
-              <button
-                aria-pressed={searchMode === 'database'}
-                onClick={() => {
-                  setSearchMode('database');
-                  if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'database');
-                }}
-                className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
-                  searchMode === 'database'
-                    ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold shadow-[0_0_15px_rgba(14,165,233,0.4)]'
-                    : 'text-cyan-200/70 hover:text-white'
-                }`}
-              >
-                <Database className="w-3.5 h-3.5 shrink-0" />
-                <span>Pro анализ</span>
-              </button>
+                <button
+                  title="Основной анализ и дополнительные проверки по базам"
+                  aria-pressed={searchMode === 'database'}
+                  onClick={() => {
+                    setSearchMode('database');
+                    if (currentImage && !isAnalyzing) handleProcessImage(currentImage, 'database');
+                  }}
+                  className={`flex-1 sm:flex-initial justify-center px-3 sm:px-4 py-2.5 sm:py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    searchMode === 'database'
+                      ? 'bg-gradient-to-r from-sky-500 to-blue-600 text-white font-bold shadow-[0_0_15px_rgba(14,165,233,0.4)]'
+                      : 'text-cyan-200/70 hover:text-white'
+                  }`}
+                >
+                  <Database className="w-3.5 h-3.5 shrink-0" />
+                  <span>{isHome ? 'Pro' : 'Pro анализ'}</span>
+                </button>
+              </div>
+
+              {!isHome && <p className="text-xs text-cyan-200/70 mt-2 text-center px-2">
+                {searchMode === 'standard'
+                  ? 'Оценим возраст и проверим, есть ли в кадре признаки курения или алкоголь.'
+                  : 'Сначала покажем основной результат, затем автоматически запустим доступные проверки.'}
+              </p>}
             </div>
-
-            <p className="text-xs text-cyan-200/70 mt-2 text-center px-2">
-              {searchMode === 'standard'
-                ? 'Оценим возраст и проверим, есть ли в кадре признаки курения или алкоголь.'
-                : 'Сначала покажем основной результат, затем автоматически запустим доступные проверки.'}
-            </p>
           </div>
 
           {/* Webcam Capture */}
@@ -775,75 +763,21 @@ export default function App() {
 
           {isHome && (
             <div>
-              <div className="argus-upload" data-dragging={isDragOver}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setIsDragOver(true);
-                }}
-                onDragLeave={() => setIsDragOver(false)}
-                onDrop={handleDrop}
-              >
-                <button type="button" className="argus-drop" onClick={() => mediaInputRef.current?.click()}>
-                  <Upload size={30} aria-hidden="true" />
-                  <strong><span>Перетащите фото или видео</span><span>Выберите фото или видео</span></strong>
-                  <span>{extra?'Вставьте фото через Ctrl+V или выберите файл. Анализ начнётся сразу.':'Фото отправим на анализ сразу. Видео сначала откроется на вашем устройстве.'}</span>
-                </button>
-                <div className="argus-actions">
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="px-5 py-3 sm:py-2.5 rounded-xl argus-btn-primary text-xs transition-all cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap"
-                  >
-                    <Upload className="w-4 h-4" />
-                    <span>Выбрать фото</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => videoInputRef.current?.click()}
-                    className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#08192e] hover:bg-[#0d2646] text-cyan-100 font-semibold text-xs border border-cyan-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(6,182,212,0.12)]"
-                  >
-                    <Film className="w-4 h-4 text-cyan-400" />
-                    <span>Загрузить видео</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleStartWebcam}
-                    className="px-5 py-3 sm:py-2.5 rounded-xl bg-[#061426] hover:bg-[#0a203c] text-sky-200 font-semibold text-xs border border-sky-400/35 transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap shadow-[0_0_15px_rgba(56,189,248,0.12)]"
-                  >
-                    <Camera className="w-4 h-4 text-sky-400" />
-                    <span>Камера</span>
-                  </button>
-                </div>
-
-              </div>
-
+              <MediaUpload
+                canPaste={extra}
+                onSelect={() => mediaInputRef.current?.click()}
+                onFile={handleSelectedFile}
+                onCamera={handleStartWebcam}
+              />
               {extra && config?.flags.background && <div className="lab">
                 {options.profile && <div className="actions">Профиль выбран для автоматической проверки<button onClick={()=>setOptions({})}>Отменить выбор</button></div>}
-                {config.flags.external && <details className="options"><summary>Сравнить с портретом · необязательно</summary>
+                {config.flags.external && <details className="options"><summary>Сравнить с портретом <ChevronDown size={16} aria-hidden="true" /></summary>
                   <p>Перед загрузкой укажите ID публичной личности в Wikidata или ссылку на её портрет в Commons. Сравнение пройдёт на сервере ARGUS. Ссылка на файл имеет приоритет.</p>
-                  <input placeholder="Wikidata · Q42" value={options.qid||''} onChange={e=>setOptions({...options,qid:e.target.value})}/>
-                  <input placeholder="https://commons.wikimedia.org/wiki/File:…" value={options.file||''} onChange={e=>setOptions({...options,file:e.target.value})}/>
+                  <input aria-label="ID в Wikidata" placeholder="Wikidata · Q42" value={options.qid||''} onChange={e=>setOptions({...options,qid:e.target.value})}/>
+                  <input aria-label="Ссылка на портрет в Wikimedia Commons" placeholder="https://commons.wikimedia.org/wiki/File:…" value={options.file||''} onChange={e=>setOptions({...options,file:e.target.value})}/>
                 </details>}
               </div>}
               <input ref={mediaInputRef} type="file" accept="image/*,video/*" className="hidden" onChange={handleFileUpload} />
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onClick={(e) => e.stopPropagation()}
-                onChange={handleFileUpload}
-              />
-              <input
-                ref={videoInputRef}
-                type="file"
-                accept="video/mp4,video/webm,video/quicktime,video/*"
-                className="hidden"
-                onClick={(e) => e.stopPropagation()}
-                onChange={handleFileUpload}
-              />
             </div>
           )}
 
@@ -2134,7 +2068,10 @@ export default function App() {
 
       {/* Footer */}
       <footer className="border-t border-cyan-500/20 bg-[#020712]/90 py-4 text-center text-xs text-cyan-200/60">
-        Система компьютерного зрения «Аргус — ИИ для Безопасного города» · {searchMode === 'database' ? 'Pro анализ' : 'Обычный анализ'}
+        <div className="argus-footer-inner">
+          <span>Аргус · ИИ для безопасного города</span>
+          {isHome && <WinterSeason />}
+        </div>
       </footer>
     </div>
   );
