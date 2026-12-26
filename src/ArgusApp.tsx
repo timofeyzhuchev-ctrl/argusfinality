@@ -579,7 +579,7 @@ export default function App() {
         <div className="argus-winter-accent" aria-hidden="true" />
         <div className="argus-header-inner">
           <button type="button" className="argus-brand" onClick={handleReset} aria-label="На главную «Аргус»">
-            <img src="/assets/aistudio/image_c3bd38b9.png" alt="АРГУС — ИИ для безопасного города" width={1440} height={325} fetchPriority="high" />
+            <img src="/assets/aistudio/argus-duo.webp" alt="АРГУС — ИИ для безопасного города" width={1440} height={325} fetchPriority="high" />
           </button>
           <div className="argus-header-actions text-xs">
             <a
