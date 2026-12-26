@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#06141e">
+<title>Тестовая проверка · Аргус</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#0d3340,transparent 65%),#06141e;color:#f0f8fd;min-height:100vh;font:16px/1.5 system-ui,sans-serif}
+main{width:min(920px,92%);margin:auto;padding:24px 0 40px}nav,button span{display:flex;align-items:center;justify-content:space-between;gap:10px}
+nav{border-bottom:1px solid #21404c;padding-bottom:20px}strong{letter-spacing:.14em;color:#9debd5}a{color:#a2ead4;text-underline-offset:4px}nav a{text-decoration:none;font-size:15px}a:hover{text-decoration:underline}
+h1{font-size:clamp(26px,5vw,40px);letter-spacing:-.04em;margin:clamp(24px,6vh,56px) 0 8px;line-height:1.18}
+p{color:#bed2db;margin:0}section{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:26px 0 20px}
+button{font:inherit;font-weight:600;color:inherit;background:#0e2938;border:1px solid #315363;border-radius:16px;cursor:pointer;overflow:hidden;padding:0;text-align:left;transition:background .15s,border-color .15s}
+button span{padding:14px 16px}button span:after{content:'→';font-size:22px;color:#93e5c9;font-weight:400}
+button img{width:100%;height:auto;display:block}button:hover,button[aria-pressed=true]{border-color:#90f1d3;background:#164441}
+button[aria-pressed=true] span:after{content:'✓'}button:disabled{cursor:wait}button:disabled[aria-pressed=false]{opacity:.6}
+:focus-visible{outline:3px solid #ffda96;outline-offset:3px}
+article{padding:20px 24px;background:#0b2431;border:1px solid #285060;border-radius:16px}
+h2{margin:0;color:#92ebd0;line-height:1.25;font-size:22px}article p{font-size:14px;margin-top:10px}
+dl{margin:16px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:14px}dt{font-size:14px;color:#abc7d5}dd{margin:2px 0 0;font-weight:600}
+details{font-size:13px;color:#a2bdca;margin-top:22px}summary{cursor:pointer;padding:8px 0;width:fit-content}details p{margin:6px 0}#again{padding:8px 14px;font-size:15px;margin-top:14px}#status:empty{display:none}
+@media(max-width:690px){main{width:90%;padding-top:16px}h1{margin-top:22px}p{font-size:15px}section{grid-template-columns:1fr;gap:10px;margin:18px 0}
+section button{display:flex;align-items:center;border-radius:12px}button img{width:29%;height:76px;object-fit:cover}button span{flex:1;padding:10px 12px;line-height:1.25;font-size:15px}dl{grid-template-columns:1fr 1fr}article{padding:16px}h2{font-size:19px}nav{padding-bottom:14px}}
+</style>
+</head>
+<body>
+<main>
+<nav><strong>АРГУС</strong><a href="/">← На главную</a></nav>
+<h1>Тестовая проверка</h1>
+<p>Выберите фото. Нейросеть проверит, есть ли в кадре признаки курения.</p>
+<section aria-label="Фотографии для анализа">
+<button data-id="window" aria-pressed="false"><img src="/examples/window.webp" width="310" height="210" alt="Мужчина с сигаретой"><span>У окна</span></button>
+<button data-id="light" aria-pressed="false"><img src="/examples/light.webp" width="310" height="210" alt="Человек прикуривает"><span>С зажигалкой</span></button>
+<button data-id="smoke" aria-pressed="false"><img src="/examples/smoke.webp" width="310" height="210" alt="Сигарета в облаке дыма"><span>Крупный план</span></button>
+</section>
+<noscript>Для запуска анализа включите JavaScript в браузере.</noscript>
+<div aria-live="polite" aria-atomic="true" id="status"></div>
+<details><summary>Источники фотографий</summary>
+<p>Фотографии с Wikimedia Commons. Размер и сжатие изменены, превью обрезаны. Лицензии сохранены.</p>
+<p>У окна · <a href="https://commons.wikimedia.org/wiki/File:Man_smoking_a_cigarette_while_seated_indoors_beside_a_window.jpg">Shixart1985</a> · <a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a></p>
+<p>С зажигалкой · <a href="https://commons.wikimedia.org/wiki/File:Smoking_(6307374507).jpg">Chuck Grimmett</a> · <a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a></p>
+<p>Крупный план · <a href="https://commons.wikimedia.org/wiki/File:Smoking-smoke-cigarette-man-lung-cancer-1.jpg">Kruscha</a> · <a href="https://creativecommons.org/publicdomain/zero/1.0/">CC0 1.0</a></p>
+</details>
+</main>
+<script>
+const choices=[...document.querySelectorAll('button[data-id]')], area=document.getElementById('status');
+const add=(parent,tag,txt)=>{const el=document.createElement(tag);el.textContent=txt;parent.append(el);return el};
+const yn=v=>v===true?'Да':v===false?'Нет':'Нет данных';
+async function check(button){
+  if(button.disabled)return;
+  for(const item of choices){item.disabled=true;item.setAttribute('aria-pressed',String(item===button))}
+  const panel=document.createElement('article');
+  area.replaceChildren(panel);
+  const title=add(panel,'h2','Проверяем фото «'+button.innerText.trim()+'»…');
+  const note=add(panel,'p','Обычно анализ занимает до минуты.');
+  panel.scrollIntoView({block:'nearest'});
+  const abort=new AbortController(), timer=setTimeout(()=>abort.abort(),75000);
+  try{
+    const response=await fetch('/api/analyze/example',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({sample:button.dataset.id}),signal:abort.signal});
+    if(!response.ok)throw Error(String(response.status));
+    const data=await response.json();
+    if(typeof data.isSmokingOrVaping!=='boolean')throw Error('missing');
+    title.textContent=data.personDetected===false?'Человек не обнаружен':data.isSmokingOrVaping?'Есть признаки курения':'Нейросеть не нашла признаков курения';
+    note.textContent='Сравните вывод с фотографией. Нейросеть может ошибаться.';
+    const list=add(panel,'dl','');
+    const confidence=data.confidencePercentage;
+    for(const [key,val] of [['Устройство',data.deviceLabelRu||'Не определено'],['Дым или пар',yn(data.vaporOrSmokeDetected)],['Рука у рта',yn(data.handToMouthPoseDetected)],['Уверенность ИИ',Number.isFinite(confidence)?Math.round(confidence)+'%':'Нет данных']]){
+      const group=add(list,'div','');add(group,'dt',key);add(group,'dd',val);
+    }
+  }catch(error){
+    title.textContent='Проверка не завершена';
+    note.textContent=error.name==='AbortError'?'Время ожидания истекло. Попробуйте снова.':error.message==='429'?'Слишком много запросов. Повторите через минуту.':'Не удалось получить результат. Проверьте соединение и попробуйте снова.';
+    const retry=add(panel,'button','Повторить');retry.id='again';retry.onclick=()=>check(button);
+  }finally{
+    clearTimeout(timer);
+    choices.forEach(b=>b.disabled=false);
+    panel.scrollIntoView({block:'nearest'});
+  }
+}
+choices.forEach(b=>b.onclick=()=>check(b));
+</script>
+</body>
+</html>

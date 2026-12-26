@@ -3,6 +3,7 @@ import http from 'http';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
+import { readFile } from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import { processArgusImage, getProviderInfo } from './src/server/geminiService';
 import { analyzeVideoSmoking, VideoAnalysisError } from './src/server/videoSmokingService';
@@ -75,6 +76,29 @@ async function startServer() {
   app.use('/api/shared', express.json({ limit: '3mb' }), createSharedDatabaseRouter(
     id => telegram?.notifyAdminNewRecord('site', id), findArgusFaceMatch,
   ));
+
+  // Only bundled photos. No registry writes or Pro searches on this route.
+  const samples = new Map([
+    ['window', 'window.jpg'], ['light', 'light.jpg'], ['smoke', 'smoke.jpg'],
+  ]);
+  app.post('/api/analyze/example', express.json({ limit: '1kb' }), async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const file = samples.get(req.body?.sample);
+    if (!file) return res.status(400).json({ error: 'Выберите фото из списка.' });
+    try {
+      const bytes = await readFile(path.join(__dirname, 'public', 'examples', file));
+      const image = 'data:image/jpeg;base64,' + bytes.toString('base64');
+      const result = await processArgusImage(image, 'image/jpeg', 'standard', undefined,
+        { requireRealAnalysis: true });
+      const { personDetected, isSmokingOrVaping, deviceLabelRu, confidencePercentage,
+        handToMouthPoseDetected, vaporOrSmokeDetected } = result;
+      return res.json({ personDetected, isSmokingOrVaping, deviceLabelRu, confidencePercentage,
+        handToMouthPoseDetected, vaporOrSmokeDetected });
+    } catch (error) {
+      console.error('Example analysis failed:', error instanceof Error ? error.name : 'error');
+      return res.status(503).json({ error: 'Не удалось получить ответ нейросети. Попробуйте ещё раз.' });
+    }
+  });
 
   // 50mb limit for high resolution base64 surveillance photos
   app.use(express.json({ limit: '50mb' }));

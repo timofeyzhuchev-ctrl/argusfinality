@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Camera, Upload } from 'lucide-react';
+import { Camera, Upload, ScanLine } from 'lucide-react';
 
 interface Props {
   canPaste: boolean;
@@ -66,6 +66,9 @@ export function MediaUpload({ canPaste, onSelect, onFile, onCamera }: Props) {
         <button type="button" onClick={onCamera} aria-describedby="argus-timing">
           <Camera size={18} aria-hidden="true" /> Камера
         </button>
+        <a href="/test.html" className="argus-test">
+          <ScanLine size={18} aria-hidden="true" /> Тестовая проверка
+        </a>
       </div>
       {canPaste && <span className="argus-paste">Вставить фото <kbd>Ctrl</kbd> + <kbd>V</kbd></span>}
     </div>
